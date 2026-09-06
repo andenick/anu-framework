@@ -1,16 +1,16 @@
 ---
 name: anu-review
-version: "4.1"
-description: Systematic audit tool for reviewing data chapter/module quality across the Anu Framework skills. 12 weighted dimensions (Research, Ingestion, Extension, Replicator, Chopped, Extenbook, Viz Quality, Documentation, ...) plus 2 gates — D13 Data Authenticity and D14 Outward-Facing Intelligibility. Use when auditing data construction projects.
+version: "5.1"
+description: Systematic audit tool for reviewing data chapter/module quality across the Anu Framework. 12 weighted dimensions (D1–D12, sum 100%) plus 2 gates (D13 Data Authenticity, D14 Outward-Facing Intelligibility, both carrying the mandatory partition-by-validation-class certification rule). Scores chapters, identifies gaps, generates action items.
 when-to-use: User wants to audit data quality, review a chapter for completeness, or run the 14-dimension quality assessment
-search-hints: review audit quality dimensions score completeness assessment data chapter D14 intelligibility
-argument-hint: [chapter] or [action] [target]
-allowed-tools: Read, Write, Bash, Glob, Grep, Edit
+search-hints: review audit quality dimensions score completeness assessment data chapter D14 intelligibility validation class certification
+argument-hint: "[chapter] or [action] [target]"
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 requires: none
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Review Standard v4.1: Integration Quality Audit Framework
+# Anu Review v5.1: Integration Quality Audit Framework
 
 A systematic audit tool for reviewing how well data chapters/modules are integrated into a data construction project. Part of the Anu Framework of tools.
 
@@ -31,11 +31,13 @@ A systematic audit tool for reviewing how well data chapters/modules are integra
 
 ### Purpose
 
-The Anu Review validates compliance with the current Anu Framework v12.2 skills, including:
-- **Anu Ingestion v3.0** - Data provenance, absorption, and series decomposition
-- **Anu Extension v3.4** - Maximum faithfulness data extension
-- **Anu Visualize v5.0** - Visualization application integration (R Shiny + Plotly / Plotly Dash)
-- **Anu Publish / Anu Drive / Anu Archive** - the three external distribution channels audited by D14
+The Anu Review validates compliance with the current Anu Framework v12.3 skills, including:
+- **Anu Ingestion** — data provenance, absorption, series decomposition, and the enforced status taxonomy
+- **Anu Extension** — maximum-faithfulness data extension
+- **Anu Visualize** — visualization application integration (R Shiny + Plotly / Plotly Dash)
+- **Anu Publish / Anu Drive / Anu Archive** — the three external distribution channels audited by D14
+
+Per-skill version numbers are deliberately not restated here; they drift between releases, and the version matrix is their single source of truth.
 
 ### When to Use This Skill
 
@@ -123,8 +125,11 @@ The Anu Review evaluates **12 weighted dimensions** (D1–D12, summing to 100%) 
 - [ ] No `"status": "synthetic"` in series_registry.json
 - [ ] Every CSV value traces to an identifiable source (KB extraction, API, published table)
 - [ ] EPRs with faithfulness < 50% are flagged for data acquisition
+- [ ] **Validation-class honesty (v5.1)**: no theoretical or extension-only series is parked under `book_period_validated`. Theoretical curves carry `status: theoretical_validated` (`validation_class: theoretical`); post-book-only series carry `status: extension_only_validated` (`validation_class: extension_only`). A mislabel here is a labeling-honesty defect, not a data-fabrication defect, but it still fails D13's honesty bar.
 
 Any synthetic series = automatic INCOMPLETE certification for the project.
+
+**Certification-language rule (v5.1, MANDATORY).** Any project-level assurance headline this review emits — in the review report, in `PIPELINE_STATE.certification`, or in a published certification — MUST **partition series by `validation_class`** (`book_verified` / `pipeline_consistent` / `theoretical` / `extension_only` / `study_replication`, per `anu-ingestion` § Validation Class) and MUST NOT report a blanket *"N PASS"* / *"N validated"* that conflates classes. A theoretical curve passing `PASS_THEORETICAL` is not evidence about book-period fidelity; an extension-only series validated against a post-book source is not book-verified. Blending them overstates the book-verified corpus — a framework review of an audited project measured roughly 7% inflation from exactly this conflation. Report, for example, *"91 book_verified / 8 theoretical / 2 extension_only / 8 study_replication / 9 data_unavailable"*, never a single "108 validated".
 
 **D14 Outward-Facing Intelligibility Checklist**:
 
@@ -137,6 +142,7 @@ D14 audits every artifact an external party actually receives — the GitHub rep
 - [ ] The Knowledge Base / PDF extraction method, where mentioned, is honestly disclosed as the extraction method with the caveat that extraction errors are possible
 - [ ] Methodological abbreviations (IROP, HP-filter, NIPA, etc.) are defined in a Notation or Glossary section
 - [ ] Series-ID notation (`S###`, `-A`, `-EXT`, `-COMBINED`) is explained at first use
+- [ ] **Validation-class honesty on external surfaces (v5.1)**: any "N series validated / N PASS" claim on a public README, methodology PDF, or data-package certification is **partitioned by `validation_class`** (book_verified vs theoretical vs extension_only vs study_replication), never a single conflated count. A blanket "108 validated" that hides 8 theoretical and 2 extension-only series is an outward-facing intelligibility defect: readers over-estimate the book-verified corpus. See the D13 certification-language rule.
 
 Score D14: 100 minus deductions per unexplained internal term weighted by surface visibility (a README first-paragraph leak costs more than a deep-metadata leak). A score < 90 should block external distribution until remediated. See `docs/DATA_PROVENANCE_STANDARDS.md` (External Disclosure Policy) and `ANU_FRAMEWORK_GLOSSARY.md`.
 
@@ -154,7 +160,7 @@ Score D14: 100 minus deductions per unexplained internal term weighted by surfac
 
 4. **Verify extension methodology matches the author's construction**. Read how the author built each series (what agency, what table, what formula), then confirm the extension uses the same agency, table, and formula. If the extension uses a different source, it must be documented as a proxy with justification.
 
-5. **Check for scale mismatches at splice points**. Compare the last Shaikh value with the first extension value. A relative difference >50% for non-volatile series, or a sign change, requires investigation.
+5. **Check for scale mismatches at splice points**. Compare the last original-source value with the first extension value. A relative difference >50% for non-volatile series, or a sign change, requires investigation.
 
 **Why this matters**: In the reference implementation, automated validation (V01: 383/383 PASS) missed an 88x unit mismatch (S069) and a 5340x scale mismatch (S087) that were only caught by reading the actual data against the book. Source material reading is not optional.
 
@@ -185,7 +191,7 @@ Uses the weights defined in the dimensions table above. When `ANU_LEDGER.json` e
 
 ## Dimension Checklists
 
-All checklists reference the Anu Framework v12.2 artifact structure. Tier 2 series (raw input tables) are exempt from D4, D5, D6, and are scored only on loading script existence.
+All checklists reference the Anu Framework v12.3 artifact structure. Tier 2 series (raw input tables) are exempt from D4, D5, D6, and are scored only on loading script existence.
 
 ### D0. v6.0 Artifacts (unweighted gate check)
 
@@ -483,7 +489,7 @@ Gaps Identified:
 
 Action Items:
   [MED]  Integrate Ch7 data into ANU_VIZ Dash app
-  [LOW]  Add reference values if Shaikh published specific figures
+  [LOW]  Add reference values if the author published specific figures
   [LOW]  Enhance Salter FPRs with cross-sectional methodology
 
 =============================================================
@@ -521,7 +527,19 @@ Action Items:
 | **Anu Replicator** | D8 |
 | **Anu Extenbook** | D9 |
 | **Anu Visualize** | D10 |
-| **Anu Pipeline** | Pipeline stage tracking |
+| **Anu Build** | Pipeline stage tracking; gates Stage 8 distribution on the review score |
+| **Anu Ledger** | Supplies the `coverage` percentages D12 scores from |
+| **Anu Docs** | Per-series documentation quality (a D12 sub-component) |
+
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| Review report (`REVIEW_REPORT_ch##.md`) | After every review run | D1–D12 dimension scores, D13/D14 gate scores, Integration Score, certification level — with the assurance headline **partitioned by `validation_class`** |
+| Gap analysis (`GAP_ANALYSIS_ch##.md`) | After every review run | Gaps sorted by priority, with HIGH / MEDIUM / LOW action items |
+| Checklist (`CHECKLIST_ch##.md`) | After every review run | Per-item pass/fail for every dimension checklist |
+| `PIPELINE_STATE.json` | Review completion | `anu_review` block: score, certification level, D13/D14 gate results |
+| `ANU_LEDGER.json` | When a review discovers missing artifacts | Regenerated so coverage reflects what the review actually found |
 
 ## Documentation Contract
 
@@ -546,6 +564,7 @@ A review pass is complete, and its verdict binding, when all of the following ho
 | Certification assigned | Integration Score mapped to EXEMPLARY (≥95) / COMPLETE (≥85) / ADEQUATE (≥70) / INCOMPLETE (<70) |
 | D13 Data Authenticity | No synthetic, placeholder, approximated or frozen data. Any synthetic series forces INCOMPLETE certification regardless of the weighted score |
 | D14 Outward-Facing Intelligibility | Score ≥ 90. Below 90 blocks external distribution until remediated; it does not change the Integration Score |
+| Certification language | Every project-level assurance headline is partitioned by `validation_class`; no blanket "N validated" / "N PASS" count appears in the report, in `PIPELINE_STATE.certification`, or on any external surface |
 | State recorded | `PIPELINE_STATE.json` updated with the score and certification level |
 
 Downstream consumers set their own thresholds on this score: `anu-build` gates Stage 8 distribution on `anu-review` ≥ 85 with D13/D14 ≥ 90.
@@ -561,6 +580,8 @@ Downstream consumers set their own thresholds on this score: `anu-build` gates S
 - **DO NOT** hand-count artifacts when `ANU_LEDGER.json` exists; use its `coverage` percentages for D12.
 - **DO NOT** certify a project COMPLETE while any series is synthetic — D13 forces INCOMPLETE.
 - **DO NOT** accept an extension that swaps in a different source without a documented proxy justification; D6 scores the EPR, and a silent source substitution is a D6 gap, not a pass.
+- **DO NOT** report a blanket "N series validated" or "N PASS" at project level — partition by `validation_class`. Conflating a theoretical curve or a post-book-only extension with a book-verified series inflates the book-verified corpus and fails both D13 and D14.
+- **DO NOT** leave a theoretical or extension-only series parked under `book_period_validated` because it "passes" — the contract of that status is that V03 passed *for the book period*, and there is no book period to have passed.
 
 ---
 
@@ -585,6 +606,8 @@ Not applicable. `anu-review` reads a project's own artifacts and writes markdown
 - **v3.7** (March 2026) - Minor refinements
 - **v4.0** (April 2026) - Added D0 v6.0 gate check: validation phase completeness (V01-V08), decision log presence (`<DECISION-ID>`), assumptions documentation (ASM-D/M/R), provenance index quality (by_source/by_api/by_series), manual adjustment manifest verification
 - **v4.1** (May 2026) - Formalized **D14 Outward-Facing Intelligibility** as a gate (introduced ad-hoc in the reference implementation's Session 28-30 reviews): audits externally-distributed artifacts for undefined internal jargon across the three distribution channels (anu-publish, anu-drive, anu-archive). Clarified that D1–D12 are the weighted dimensions (sum 100%) and D13/D14 are gates scored separately. Refreshed skill cross-references to Anu Framework v10.0.
+- **v5.0** (May 2026) - Aligned to the v12.0 common template: explicit Stage Position (Floating), machine-listed Inputs/Outputs, Acceptance Gates and Anti-Patterns sections.
+- **v5.1** (2026-09-05) - **Certification-language rule**: D13 and D14 now require every project-level assurance headline to **partition series by `validation_class`** (book_verified / pipeline_consistent / theoretical / extension_only / study_replication) rather than emit a blanket "N PASS / N validated". Added the D13 validation-class-honesty checklist item (no theoretical or extension-only series parked under `book_period_validated`), the matching D14 external-surface item, a certification-language acceptance gate, and two anti-patterns. Added an explicit Documentation Cascade Writes section and extended the integration table with Anu Build, Anu Ledger and Anu Docs. Pairs with the `anu-ingestion` statuses `theoretical_validated` / `extension_only_validated` and the optional `validation_class` field. Per-skill version numbers removed from the Purpose block — the version matrix is their source of truth. `part-of` raised to Anu Framework v12.3.
 
 ---
 
@@ -596,4 +619,4 @@ Not applicable. `anu-review` reads a project's own artifacts and writes markdown
 
 ---
 
-*Part of the Anu Framework v12.2 — Integration Quality Audit Framework*
+*Part of the Anu Framework v12.3 — Integration Quality Audit Framework*

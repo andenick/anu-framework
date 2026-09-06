@@ -267,4 +267,4 @@ The user's rule for outward-facing artifacts:
 
 ---
 
-*Part of Anu Framework v12.2. First published 2026-05-13.*
+*Part of Anu Framework v12.3. First published 2026-05-13.*

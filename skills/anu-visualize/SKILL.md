@@ -1,20 +1,24 @@
 ---
 name: anu-visualize
-version: "5.0"
-description: Interactive visualization standard supporting R Shiny + Plotly and Plotly Dash. Registry-driven multi-source charts with chopped data, methodology panels, author quotes, extension data, dual-axis support, L00/P00 data pipeline, and data validation. Use when building, configuring, or reviewing data visualization apps.
-when-to-use: User needs to build interactive visualizations, create Plotly Dash charts, or configure R Shiny data apps
-search-hints: visualize plotly visualization chart interactive dashboard app data plot shiny dash
-argument-hint: [action] [target]
-allowed-tools: Read, Write, Grep, Glob, LS, Shell
+version: "6.1"
+description: "Interactive visualization standard supporting R Shiny + Plotly and Plotly Dash. Registry-driven multi-source charts with chopped data, methodology panels, author quotes, extension data, dual-axis support, L00/P00 data pipeline, a shared R/Python data-loader contract, and 8-check startup validation. Use when building, configuring, or reviewing data visualization apps."
+when-to-use: "User needs to build interactive visualizations, create Plotly Dash charts, or configure R Shiny data apps"
+search-hints: "visualize plotly visualization chart interactive dashboard app data plot shiny dash loader contract extension status"
+argument-hint: "[action] [target]"
+allowed-tools: Read, Write, Grep, Glob, Bash
 requires: anu-chopped, anu-replicator
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Visualize Standard v5.0
+# Anu Visualize v6.1
 
 *Renamed from Anu Shiny v4.3. Supports both R Shiny + Plotly and Plotly Dash frameworks.*
 
 Interactive visualization for data construction projects. The app is registry-driven: all trace labels, colors, metadata panels, and construction details come from canonical JSON files (series catalog, subsource metadata, series linkage, and optionally project-specific files like author quotes).
+
+## Chopped format handling
+
+The data loader reads `chopped_format` from `series_registry.json` (`"wide"` by default, `"long"` as the alternative — see `anu-chopped/SKILL.md` § Format Selection) and pivots long-form data to wide internally for plotting. Project authors pick the form once, at registry-construction time; the visualization layer accepts both. `anu-doctor` P04 is format-aware and validates the chopped CSVs against the declared form.
 
 ---
 
@@ -82,6 +86,31 @@ Technical/ShinyApp/                    # (R Shiny variant)
 | `FIGURE_SERIES_LINKAGE.json` | Figure-to-series-to-data mapping | figure_id, chapter, page_number, full_caption, figure_variables, linked_series, data_columns, axis specs, year_range |
 | `[PROJECT]_QUOTES_MASTER.json` | Author quotes organized by chapter/figure (optional) | quotes_by_chapter, page_number, text, topic_tags |
 | `config/app_config.json` | App configuration | color_palettes, figure_column_map, figure_file_registry, figure_cross_chapter, figure_highlight_series |
+
+`SUBSOURCE_METADATA.json` is the per-subseries metadata file. Projects that adopted the v6.1 subseries-wide renaming call the same artifact `SUBSERIES_METADATA.json`; the two names denote one file, and a project must use exactly one of them consistently across its catalogs, writers and validators.
+
+### Data Loader Contract (R and Python)
+
+Both the R and the Python data loaders MUST implement these rules identically — a chart that differs between the two front-ends is a loader-parity bug, not a rendering preference:
+
+1. **Registry as primary source**: read `series_registry.json` directly. The registry is the single source of truth; catalogs are built from it, never the other way round.
+2. **Derive `extension_status`** — never read it as a stored field. The canonical derivation (see `SERIES_REGISTRY_SCHEMA.md`):
+   - `status` contains `validated_book_and_extension` AND `extension` != null → `"extended"`
+   - `extension` != null AND `status` == `book_period_validated` → `"extended"`
+   - `status` == `book_period_validated` AND `extension` == null → `"verified"`
+   - `status` contains `partial` → `"partial"`
+   - `status` == `benchmark_only_matrix_derived` → `"calculated"`
+   - `status` == `data_unavailable` → `"not_applicable"`
+   - `status` == `study_complete` → `"study_complete"`
+   - otherwise → `"conceptual"`
+3. **Map `year_range`**: registry `year_range` `[start, end]` → catalog `time_period_start` / `time_period_end`.
+4. **Use canonical field names**: `figures` (not `figure_ids`), `subseries` (not `subsources`). Fall back with a deprecation warning: `meta.get("figures", meta.get("figure_ids", []))`.
+5. **Chopped CSV loading**: use the `skip=1` convention — Row 1 is metadata, Row 2 is headers, Row 3 onward is data.
+6. **Path resolution**: all paths resolve relative to the project's `Technical/` root, per the canonical directory layout in `anu-build/SKILL.md`.
+
+Implement the derivation once per language — a shared registry-utility module on the Python side and its R equivalent — rather than inlining the branch table in each chart builder.
+
+Statuses the derivation does not name (for example `theoretical_validated` and `extension_only_validated`, from the enforced status taxonomy in `anu-ingestion/SKILL.md`) fall through to `"conceptual"`; label them from `validation_class` where the registry supplies it, and never present them as book-period-verified.
 
 ### JSON Loading Rules
 
@@ -171,13 +200,16 @@ All `renderUI` blocks MUST be wrapped in `tryCatch`.
 
 ## Data Validation (Startup)
 
-The app runs `validate_app_data()` at startup:
+The app runs `validate_app_data()` at startup — the 8-check standard:
 
 1. **Structural checks**: All canonical JSON files exist and loaded
-2. **Cross-reference integrity**: subsource parent_series exist in catalog
+2. **Cross-reference integrity**: subsource `parent_series` exist in the catalog
 3. **Value sanity**: year ranges valid, chapters in range
 4. **Chart readiness**: figures have data column mappings
 5. **Manifest verification**: SHA-256 hash comparison
+6. **Chopped CSV coverage**: every series ID in the registry has a chopped CSV, or a status that exempts it (`data_unavailable`, `pending:*`, `retired*`)
+7. **Extension derivation sanity**: the `extension_status` derivation produces at least one `"extended"` series, if the project has any `extension` blocks at all
+8. **Style config**: `viz_style.json` exists and carries the required keys (font family, colors, axis defaults)
 
 ---
 
@@ -195,6 +227,8 @@ The app runs `validate_app_data()` at startup:
 - [ ] **Q10: Startup validation** — `validate_app_data()` reports 0 errors
 - [ ] **Q11: Source URLs present** — Every extension subsource has a `source_url`
 - [ ] **Q12: Source links clickable** — Subsource details panel renders clickable links
+- [ ] **Q13: Catalog completeness** — Every series in the registry has a corresponding entry in the viz catalog (i.e. the data loader actually built it)
+- [ ] **Q14: Figure renderability** — Every figure referenced in a `figures` array anywhere in the registry can be rendered by the app
 
 ---
 
@@ -258,16 +292,29 @@ This SKILL.md specifies the app and its data pipeline. It does not define a figu
 
 ## Acceptance Gates
 
-| Gate | Condition |
-|------|-----------|
-| Quality checklist | All 12 items (Q1–Q12) in the Pre-Launch checklist pass |
-| Startup validation | `validate_app_data()` reports 0 errors |
-| Metadata completeness | `validate_metadata_completeness.py` exits with code 0 |
-| Manifest integrity | The SHA-256 comparison against `DATA_MANIFEST.json` succeeds |
-| Cross-reference integrity | Every subsource `parent_series` resolves in the series catalog |
-| Extension traceability | Every extension subsource has a `source_url`, and the subsource details panel renders it as a clickable link |
+| Gate | Condition | Effect |
+|------|-----------|--------|
+| LAUNCH-READY | All 14 items (Q1–Q14) in the Pre-Launch checklist pass and `validate_app_data()` reports 0 errors across all 8 startup checks | App is ready for external use |
+| DRAFT | Q1 + Q2 + Q10 pass (charts render, no console errors, startup validation clean) | App is usable for internal review only |
+| NOT READY | Any of Q1, Q2 or Q10 fails | App must not be shared; fix the blocking issues first |
+| Metadata completeness | `validate_metadata_completeness.py` exits with code 0 | Required for LAUNCH-READY |
+| Manifest integrity | The SHA-256 comparison against `DATA_MANIFEST.json` succeeds | Required for LAUNCH-READY |
+| Cross-reference integrity | Every subsource `parent_series` resolves in the series catalog | Required for LAUNCH-READY |
+| Extension traceability | Every extension subsource has a `source_url`, and the subsource details panel renders it as a clickable link | Required for LAUNCH-READY |
 
 Downstream, `anu-build` gates the Stage 7 → 8 transition on the app launching with all series visible and `anu-review` D10 ≥ 80.
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (init, validate, check-quality) | `{action, project, timestamp, quality_score, checklist_results}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of the quality checklist status and data-validation results |
+| `ANU_LEDGER.json` | Stage 7 completion | Patch: `visualization_coverage` updated; the app marked LAUNCH-READY or DRAFT |
+| `PIPELINE_STATE.json` | Validation completion | `stage_7_visualization` block updated with the quality score and checklist status |
+| `data/logs/LOAD_LOG.json`, `data/logs/PROCESS_LOG.json` | Every `L00.py` / `P00.py` run | Per-script results of the data-pipeline run |
 
 ---
 
@@ -283,12 +330,39 @@ Downstream, `anu-build` gates the Stage 7 → 8 transition on the app launching 
 
 ## Integration with Anu Framework
 
-| Skill | Relationship |
-|-------|-------------|
-| **Anu Chopped** | App loads chopped CSVs for detailed subseries data |
-| **Anu Replicator** | Reads chapter CSVs and catalog from `data/final-data/shiny/` |
-| **Anu Extension** | Extension subsources must appear as visible chart traces |
-| **Anu Review** | D10 Viz Quality dimension scores app completeness |
+| Skill | Relationship | Artifact Flow |
+|-------|-------------|---------------|
+| **Anu Chopped** (Stage 6a) | Upstream — the app loads chopped CSVs for detailed subseries data | Chopped CSVs → chart data source |
+| **Anu Extenbook** (Stage 6b) | Upstream — Extenbook metadata informs series documentation | Extenbook catalogs → methodology panels |
+| **Anu Replicator** (Stage 5) | Upstream — reads chapter CSVs and catalog from `data/final-data/shiny/` | Replicator output → viz data pipeline |
+| **Anu Extension** (Stage 4) | Upstream — extension subsources must appear as visible chart traces | Extension data → separate extension traces |
+| **Anu Ingestion** (Stage 3) | Upstream — the registry is the loader's primary source; `chopped_format` and `status` drive loading and derivation | `series_registry.json` → catalogs, `extension_status` |
+| **Anu Review** | Scorer — D10 Viz Integration & Quality scores app completeness | Quality checklist → D10 score |
+| **Anu Build** | Orchestrator — Visualization is Stage 7 | Stage gate checked; `PIPELINE_STATE.json` updated |
+
+---
+
+## Anti-Patterns
+
+| # | DO NOT | Consequence |
+|---|--------|-------------|
+| 1 | Check the `api` field to decide whether something is an extension | Use the `is_extension` boolean; `api` may be absent on non-extension subsources |
+| 2 | Use `source_name` string matching to categorize subsources | Brittle; use `role`, `is_extension`, `is_construction_member` instead |
+| 3 | Default to showing all subsources when a filter returns empty | Show an informational message; showing everything defeats the filter's purpose |
+| 4 | Mix CS component columns with regular subsource columns in standard view modes | CS columns carry different units; combine them only in Show Components mode, on a dual Y-axis |
+| 5 | Hardcode project-specific series IDs or figure mappings in app code | Use registry-driven JSON lookups; hardcoding breaks the app for every other project |
+| 6 | Skip `validate_app_data()` at startup | Silent data-integrity failures render as confidently wrong charts |
+| 7 | Use `simplifyVector = TRUE` in `fromJSON()` calls | Converts nested lists to atomic vectors and breaks every metadata access pattern |
+| 8 | Read `extension_status` as a stored registry field | It is **derived** — a stored copy drifts from `status` and `extension` and mislabels traces |
+| 9 | Let the R and Python loaders diverge on any rule of the Data Loader Contract | The same project renders differently in the two front-ends, and neither can be trusted |
+
+---
+
+## Data Repository Integration
+
+The visualization layer reads project outputs, not shared data-repository checkouts: it never fetches, refreshes or validates repository content, and it must not reach past the project's own `data/` tree to do so.
+
+What it owes the repository is **attribution**. Where a chart's underlying series came from a repository source, the app should surface that source's public name, licence and canonical URL — in the methodology panel and, for multi-source charts, in an attribution footer — using the per-source metadata the project recorded at ingestion time. Provenance itself is established upstream, by `anu-ingestion` at load time and by the DPR; the app displays it, and must never invent it.
 
 ---
 
@@ -318,7 +392,7 @@ Downstream, `anu-build` gates the Stage 7 → 8 transition on the app launching 
 | `[PROJECT]` | `my-replication` |
 | `[SOURCE]` | `<absorbed-source>` |
 | `SUBSOURCE_METADATA.json` | `SHINY_SUBSOURCES.json` (116 subsources) |
-| `[PROJECT]_QUOTES_MASTER.json` | `SHAIKH_QUOTES_MASTER.json` |
+| `[PROJECT]_QUOTES_MASTER.json` | `AUTHOR_QUOTES_MASTER.json` |
 
 ---
 
@@ -330,6 +404,8 @@ Downstream, `anu-build` gates the Stage 7 → 8 transition on the app launching 
 - **v4.0** (March 2026) — Generalized: removed project-specific hardcoding, added Components view mode
 - **v4.3** (April 2026) — Anu Framework v6.0 compatibility
 - **v5.0** (May 2026) — Renamed from Anu Shiny to Anu Visualize. Added Plotly Dash as supported framework. Anu Framework v7.0 integration.
+- **v6.0** (May 2026) — Aligned to the Anu Framework v12.0 common template: explicit Stage Position (Stage 7 — VISUALIZATION), machine-listed Inputs/Outputs, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table. All substantive content preserved — chart types, view modes, quality checklist, data pipeline.
+- **v6.1** (2026-09-05) — Added the **Data Loader Contract**: six rules the R and Python loaders must implement identically (registry as primary source, canonical `extension_status` derivation, `year_range` mapping, canonical field names `figures`/`subseries`, `skip=1` chopped loading, project-root path resolution), with the derivation table spelled out and a rule that unnamed statuses fall through to `"conceptual"` rather than being presented as book-verified. Added **chopped-format handling** (the loader reads `chopped_format` and pivots long-form to wide). Expanded startup validation from 5 to **8 checks** (chopped-CSV coverage, extension-derivation sanity, style config) and the pre-launch checklist from 12 to **14 items** (Q13 catalog completeness, Q14 figure renderability). Restated Acceptance Gates as LAUNCH-READY / DRAFT / NOT READY. Added a full Anti-Patterns table and a Data Repository Integration section. `part-of` raised to Anu Framework v12.3.
 
 ---
 
@@ -340,5 +416,5 @@ Downstream, `anu-build` gates the Stage 7 → 8 transition on the app launching 
 
 ---
 
-*Part of the Anu Framework v12.2 — Interactive Visualization*
-*Lineage: Anu Shiny v1.0-v4.3 -> Anu Visualize v5.0*
+*Part of the Anu Framework v12.3 — Interactive Visualization*
+*Lineage: Anu Shiny v1.0-v4.3 -> Anu Visualize v6.1*

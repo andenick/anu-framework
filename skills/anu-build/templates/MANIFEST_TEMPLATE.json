@@ -1,6 +1,6 @@
 {
   "schema": "anu_build_manifest/1.0",
-  "framework": "Anu Framework v12.2",
+  "framework": "Anu Framework v12.3",
   "project": "",
   "generated_at": "",
   "generated_by": "anu-build/build.py init",

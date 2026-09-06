@@ -7,7 +7,7 @@ search-hints: "rebuild refactor port salvage predecessor migration crosswalk gro
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 argument-hint: "<predecessor_root> <target_root>"
 requires: anu-doctor, anu-ingestion, anu-publish, anu-pipeline, anu-scaffold
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
 > **Before you start.** The shell blocks below use `$ANU_FRAMEWORK` for the
@@ -40,7 +40,7 @@ part-of: Anu Framework v12.2
 |----------|-------|
 | Skill Name | Anu Rebuild |
 | Version | 1.1 |
-| Part Of | Anu Framework v12.2 |
+| Part Of | Anu Framework v12.3 |
 | Created | 2026-05-15 |
 | Updated | 2026-05-15 |
 | Purpose | Agent-executable runbook for predecessor-to-rebuild |
@@ -580,4 +580,4 @@ The whole-rebuild gate is the Verification list above: project-mode CLEAN, publi
 
 ---
 
-*Part of the Anu Framework v12.2 — Agent-Executable Rebuild Runbook.*
+*Part of the Anu Framework v12.3 — Agent-Executable Rebuild Runbook.*

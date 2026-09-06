@@ -1,24 +1,24 @@
 ---
 name: anu-archive
-version: "1.0"
-description: "Audit-grade transparency package. Bundles the complete provenance trail of an Anu Framework project — code, data, per-series and per-figure provenance records, knowledge-base extractions, validation logs, decision log, ledger, review history, methodology, and glossary — into a single versioned archive with a machine-readable manifest and SHA-256 checksums, suitable for Zenodo deposit or comprehensive distribution to peer reviewers and journal data editors."
-when-to-use: "User wants to produce a comprehensive, audit-grade replication archive; deposit a project on Zenodo for a citable DOI; give a peer reviewer or journal data editor everything needed to verify every value and every methodological decision; or create a future-proof snapshot of a completed data project"
-search-hints: "archive zenodo deposit audit transparency provenance manifest checksum comprehensive replication package reviewer"
+version: "2.0"
+description: "Audit-grade transparency package. Bundles the complete provenance trail of an Anu Framework project — code, data, per-series and per-figure provenance records, knowledge-base extractions, validation logs, decision log, ledger, review history, methodology, and glossary — into a single versioned archive with a machine-readable manifest and SHA-256 checksums, suitable for attaching to a release, depositing with a DOI-minting repository, or distributing to peer reviewers and journal data editors."
+when-to-use: "User wants to produce a comprehensive, audit-grade replication archive; generate the audit bundle that attaches to a release; give a peer reviewer or journal data editor everything needed to verify every value and every methodological decision; or create a future-proof snapshot of a completed data project"
+search-hints: "archive deposit audit transparency provenance manifest checksum comprehensive replication package reviewer release"
 argument-hint: "[generate|validate] [project_path]"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 requires: anu-replicator, anu-publish, anu-drive
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Archive Standard v1.0
+# Anu Archive v2.0
 
 ## Overview
 
 | Property | Value |
 |----------|-------|
 | Skill Name | Anu Archive |
-| Version | 1.0 |
-| Part Of | Anu Framework v12.2 |
+| Version | 2.0 |
+| Part Of | Anu Framework v12.3 |
 | Created | 2026-05-14 |
 | Purpose | Bundle the complete, audit-grade provenance trail of a project into one versioned, checksummed archive |
 
@@ -50,7 +50,7 @@ Anu Archive is the **third external distribution channel** of the Anu Framework,
 2. **Checksummed.** Every file has a SHA-256 entry in `CHECKSUMS.txt`; the `MANIFEST.json` is the machine-readable inventory.
 3. **Categorized.** Every artifact is tagged by category (code, data, provenance, validation, decisions, reviews, methodology, reference) so an auditor can navigate by concern.
 4. **Reproducible.** The archive contains the `anu-publish` code subset and the `anu-drive` data subset, so the pipeline can be re-run from inside the archive.
-5. **Citable.** Designed for Zenodo deposit — the archive's `README.md` and `MANIFEST.json` carry the citation metadata a DOI registration needs.
+5. **Citable.** The archive's `README.md` and `MANIFEST.json` carry full citation metadata — authors, version, license, original-work citation and the source repository URL — so the archive can be cited against the release it is attached to, or deposited with a DOI-minting repository without re-authoring any metadata. Which distribution route a project takes is a project decision; the archive is equally citable either way.
 6. **Unvarnished.** Unlike the public-facing channels, internal vocabulary is *preserved* inside provenance records. An auditor needs the real trail — including which knowledge-base extraction supported which decomposition decision. Scrubbing is limited to secrets and absolute machine paths only.
 
 ---
@@ -123,7 +123,7 @@ The generator walks a project's `Technical/` tree and pulls:
   "project": "my-replication",
   "archive_version": "1.0",
   "generated": "2026-05-14T00:00:00Z",
-  "framework_version": "Anu Framework v12.2",
+  "framework_version": "Anu Framework v12.3",
   "citation": {
     "title": "...",
     "authors": [{"family-names": "...", "given-names": "..."}],
@@ -198,16 +198,35 @@ It walks the project tree per the Inputs table, copies each artifact into the ri
 
 ---
 
+## Documentation Cascade Writes
+
+| Cascade file | Trigger | Content written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (generate, validate) | `{action, project, version, timestamp, gate_result, validation_results, file_count, total_bytes}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of archive contents, missing provenance records, and validation status |
+| `ANU_LEDGER.json` | Stage 8c completion | Patch: `archive_coverage` updated; the archive is marked as shipped, with version and category counts |
+| `PIPELINE_STATE.json` | Generate/validate completion | `stage_8c_archive` block updated with gate result, version, and artifact path |
+
+---
+
 ## Integration with the Anu Framework
 
-| Skill | Relationship |
-|---|---|
-| **anu-publish** | The archive's `code/` directory is a mirror of the `anu-publish` GitHub repo |
-| **anu-drive** | The archive's `data/` directory is a mirror of the `anu-drive` consumer package |
-| **anu-ingestion** | Source of the DPRs and decompositions bundled under `provenance/series/` |
-| **anu-extension** | Source of the EPRs bundled under `provenance/series/` |
-| **anu-review** | Source of the audit history bundled under `reviews/` |
-| **anu-ledger** | Source of `reference/ledger.json` |
+| Skill | Relationship | Artifact flow |
+|---|---|---|
+| **anu-publish** (Stage 8a) | Upstream sibling — the archive's `code/` directory is a mirror of the Publish repo | Publish export → `code/` |
+| **anu-drive** (Stage 8b) | Upstream sibling — the archive's `data/` directory is a mirror of the Drive consumer package | Drive package → `data/` |
+| **anu-ingestion** (Stage 3) | Content source — DPRs and decompositions bundled under `provenance/series/` | `Technical/docs/series/` → `provenance/series/` |
+| **anu-extension** (Stage 4) | Content source — EPRs bundled under `provenance/series/` | `Technical/docs/series/` → `provenance/series/` |
+| **anu-review** | Content source — the audit history bundled under `reviews/` | `Technical/Reviews/` → `reviews/` |
+| **anu-ledger** | Content source — the ledger snapshot bundled under `reference/` | `ANU_LEDGER.json` → `reference/ledger.json` |
+| **anu-build** | Orchestrator — Archive is Stage 8c | Stage gate checked; `PIPELINE_STATE.json` updated |
+
+### Pipeline Context
+
+- **Pipeline Stage**: 8c (DISTRIBUTION — Archive)
+- **Upstream**: Stage 8a Publish, Stage 8b Drive, plus every earlier stage that produces provenance
+- **Downstream**: none — the archive is the terminal artifact
+- **Prerequisite**: the `anu-publish` and `anu-drive` packages should exist before the archive is generated, because the archive mirrors both
 
 ### Pipeline position
 
@@ -230,6 +249,7 @@ All three Stage-8 channels are siblings — they consume the same upstream outpu
 | Shipping without `CHECKSUMS.txt` | Future-proof archival requires integrity verification | Always compute and bundle checksums |
 | Re-deriving artifacts instead of copying | The archive must reflect the project as-built | Copy from the canonical workspace verbatim |
 | Including `.git/` or `__pycache__/` in `code/` | Bloat and irrelevant history | Exclude them in the generator |
+| Generating the archive before the Publish and Drive packages exist | The archive mirrors both; without them `code/` and `data/` are empty shells that still pass a shape check | Generate it last among the three Stage-8 channels |
 
 ---
 
@@ -266,6 +286,14 @@ The generator also prints the A01–A13 validation result for the archive it jus
 
 ## Acceptance Gates
 
+Three overall verdicts, computed from the rule results:
+
+| Gate | Criteria | Effect |
+|------|----------|--------|
+| DISTRIBUTION-READY | Every FAIL-severity rule (A01–A06, A09, A11, A12) passes and checksums verify | The archive may be attached to a release, shared, or deposited |
+| PARTIAL | A01–A04 pass (structure + checksums) but some provenance records are missing | Structurally sound but incomplete; acceptable as an internal snapshot, not as a distribution |
+| NOT READY | Any of A01–A04 fails (missing manifest, manifest/disk disagreement, checksum mismatch) | Archive integrity is compromised; it must not be distributed |
+
 An archive is acceptable when `/anu-archive validate {archive_path}` reports no FAIL-severity rule. The rules are specified in full under Validation rules; by severity:
 
 | Severity | Rules | What they establish |
@@ -284,17 +312,24 @@ Upstream, the skill expects a completed project: `series_registry.json`, an `anu
 
 ## Data Repository Integration
 
-This skill does not read or write data-repository checkouts. It packages artifacts that upstream skills already produced; any data-repository provenance rides along inside the DPRs, EPRs, and `provenance/registry.json` it copies, unchanged.
+This skill never reads a shared data repository directly — it packages artifacts that upstream skills already produced. What it *does* do is preserve the repository trail so an auditor can re-verify it years later:
+
+- Every source checkout's provenance manifest (`Inputs/<Repository>/[SOURCE]/PROVENANCE.md` or equivalent) that a project carries is copied verbatim into `provenance/`, with its own SHA-256 entry in `CHECKSUMS.txt` like any other file.
+- Repository source IDs and version stamps recorded by upstream skills ride along unchanged inside the DPRs, EPRs, and `provenance/registry.json`.
+- Because the manifests are hashed, a future auditor can re-check them against the repository's canonical copy — if that copy still exists — and detect drift without re-running the pipeline.
+
+This is the Unvarnished design principle applied to sourcing: the archive does not scrub repository identifiers out of provenance records.
 
 ---
 
 ## Version History
 
-- **v1.0** (May 2026) — Initial release. Defines the audit-grade transparency channel: bundles code, data, per-series and per-figure provenance records, knowledge-base extractions, validation logs, decision log, ledger, review history, methodology, and glossary into one versioned archive with a machine-readable `MANIFEST.json` and SHA-256 checksums. Ships `generate_archive_package.py`. Sibling to `anu-publish` (GitHub) and `anu-drive` (Drive).
+- **v1.0** (May 2026) — Initial release. Defines the audit-grade transparency channel: bundles code, data, per-series and per-figure provenance records, knowledge-base extractions, validation logs, decision log, ledger, review history, methodology, and glossary into one versioned archive with a machine-readable `MANIFEST.json` and SHA-256 checksums. Ships `generate_archive_package.py`. Sibling to `anu-publish` and `anu-drive`.
+- **v2.0** (2026-09-05) — Rewritten to the framework common template. Added a three-verdict Acceptance Gate table (DISTRIBUTION-READY / PARTIAL / NOT READY) above the per-rule severity table, a Documentation Cascade Writes table (STEP_LOG + NARRATIVE + LEDGER + PIPELINE_STATE), stage labels and artifact flows in the integration table, an explicit Pipeline Context block, and a further anti-pattern (never generate the archive before the Publish and Drive packages exist). The Citable design principle now states the full citation-metadata contract and is explicit that the distribution route — release attachment or DOI deposit — is a project decision. Data Repository Integration rewritten: source provenance manifests are copied verbatim and checksummed rather than ignored. All substantive content preserved, including the folder structure, `MANIFEST.json` schema, and the A01–A13 validation rules.
 
 ---
 
-## Canonical references
+## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
 - [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) — the formal `series_registry.json` schema.
@@ -302,4 +337,4 @@ This skill does not read or write data-repository checkouts. It packages artifac
 
 ---
 
-*Part of the Anu Framework v12.2 — Comprehensive Audit Archive.*
+*Part of the Anu Framework v12.3 — Comprehensive Audit Archive.*

@@ -1,13 +1,13 @@
 ---
 name: anu-pipeline
 version: "3.2"
-description: "SUPERSEDED by `anu-build` in Anu Framework v12.0 — use `anu-build` for new work. Retained in full because its 8-stage runbook, stage-dependency tables and data-integrity gates are still usable reference. The former framework orchestrator: sequences the pipeline skills through 8 stages with floating quality review, tracks pipeline state, manages agent handoffs, enforces prerequisites and data integrity gates. It ships one template, `templates/PIPELINE_STATE_TEMPLATE.json`."
+description: "SUPERSEDED by `anu-build` — it was replaced in Anu Framework v12.0; use `anu-build` for new work. Retained in full because its 8-stage runbook, stage-dependency tables and data-integrity gates are still usable reference. The former framework orchestrator: sequences the pipeline skills through 8 stages with floating quality review, tracks pipeline state, manages agent handoffs, enforces prerequisites and data integrity gates. It ships one template, `templates/PIPELINE_STATE_TEMPLATE.json`."
 when-to-use: "Reading historical pipeline-stage documentation. For running, checking or orchestrating a build, use `anu-build` instead."
 search-hints: "pipeline orchestrate stages workflow status progress multi-agent data construction superseded legacy orchestrator"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 argument-hint: "[action] [chapter]"
 requires: none
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
 > ## ⚠ Superseded — use `anu-build`
@@ -259,7 +259,7 @@ Before advancing to the next stage, verify:
 |--------|----------|-------------|
 | `PIPELINE_STATE.json` | Project `Technical/` | Per-chapter, per-stage completion status, artifact lists and verification counts |
 
-This is the orchestrator's only artifact. Every data file, document and package listed in the Stage Dependencies and Skill-Stage Mapping tables is created by the stage skill named there — not by this skill. Under Anu Framework v12.2 that orchestration role belongs to `anu-build`, which additionally maintains a four-file documentation cascade.
+This is the orchestrator's only artifact. Every data file, document and package listed in the Stage Dependencies and Skill-Stage Mapping tables is created by the stage skill named there — not by this skill. Under Anu Framework v12.3 that orchestration role belongs to `anu-build`, which additionally maintains a four-file documentation cascade.
 
 ---
 
@@ -297,7 +297,7 @@ Gathered from the gates stated throughout this document. Every one of these must
 
 The Pipeline skill references all other 19 skills and enforces their ordering. It was the entry point for agents working on a data construction project. All packages built through the pipeline conform to the Anu Architecture format standard.
 
-Under Anu Framework v12.2 this role is `anu-build`'s: it owns the canonical stage numbering, computes construction order from the registry, and maintains the documentation cascade. Treat the tables in this file as a description of stage ordering, and drive builds with `anu-build`.
+Under Anu Framework v12.3 this role is `anu-build`'s: it owns the canonical stage numbering, computes construction order from the registry, and maintains the documentation cascade. Treat the tables in this file as a description of stage ordering, and drive builds with `anu-build`.
 
 ---
 
@@ -364,4 +364,4 @@ Before advancing to the next stage, validate that the current stage's Documentat
 
 ---
 
-*Part of the Anu Framework v12.2 — Multi-Agent Workflow Orchestrator*
+*Part of the Anu Framework v12.3 — Multi-Agent Workflow Orchestrator*

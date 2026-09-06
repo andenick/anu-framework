@@ -7,7 +7,7 @@ search-hints: "docs documentation series per-series enrich thin placeholder meth
 argument-hint: "[generate|score|enrich|audit|validate] [project_path|chapter|series]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 requires: anu-research, anu-ingestion
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
 # Anu Docs v3.0
@@ -513,4 +513,4 @@ For per-series docs sourcing from the data repository, the Adequate-tier doc mus
 
 ---
 
-*Part of the Anu Framework v12.0 — Per-Series Documentation Standard*
+*Part of the Anu Framework v12.3 — Per-Series Documentation Standard*

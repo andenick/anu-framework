@@ -8,7 +8,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "description": "Schema version. Current registry schema is 2.0.0. Earlier projects may have 1.x; see migration notes in SERIES_REGISTRY_SCHEMA.md.",
+      "description": "Schema version. Current registry schema is 2.3.0. Earlier projects may carry 2.0.0/2.1.0/2.2.0 or 1.x; see migration notes in SERIES_REGISTRY_SCHEMA.md.",
       "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
     },
     "project": {

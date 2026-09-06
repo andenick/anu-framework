@@ -1,6 +1,6 @@
 # Anu Framework - Skill Version Matrix
 
-**Framework version:** v12.2 (single source: the repo-root `VERSION` file)
+**Framework version:** v12.3 (single source: the repo-root `VERSION` file)
 **Purpose:** the single at-a-glance source of truth for which version of each
 skill is current. Every `SKILL.md` frontmatter `version:` field is
 authoritative; **this table is generated from those fields**.
@@ -18,29 +18,36 @@ below.
 
 | # | Skill | Version | Status | Stage | `requires:` | Notes |
 |---|---|---|---|---|---|---|
-| 1 | anu-research | 2.1 | Current | 1 - RESEARCH | none | Mine KB for quotes, references, methodology per series |
-| 2 | anu-adequacy | 1.2 | Current | 2 - ADEQUACY (gate) | anu-research | Post-research readiness gate (score >= 80 to advance) |
-| 3 | anu-ingestion | 5.2 | Current | 3 - INGESTION | anu-research | Registry, DPRs, FPRs, decompositions, status taxonomy |
-| 4 | anu-extension | 3.5 | Current | 4 - EXTENSION | anu-ingestion, anu-research | EPRs, divergence register, API integrations |
+| 1 | anu-research | 3.0 | Current | 1 - RESEARCH | none | Mine KB for quotes, references, methodology per series |
+| 2 | anu-adequacy | 2.0 | Current | 2 - ADEQUACY (gate) | anu-research | Post-research readiness gate (score >= 80 to advance) |
+| 3 | anu-ingestion | 5.5 | Current | 3 - INGESTION | anu-research | Registry, DPRs, FPRs, decompositions, status taxonomy |
+| 4 | anu-extension | 4.2 | Current | 4 - EXTENSION | anu-ingestion, anu-research | EPRs, divergence register, API integrations |
 | 5 | anu-scaffold | 2.1 | Current | 5 - REPLICATION (sub) | anu-ingestion | Generate L01/P02/V03 stubs from registry entries |
-| 6 | anu-replicator | 3.1 | Current | 5 - REPLICATION | anu-ingestion, anu-research, anu-extension | L01/P02/V03 reproduction package |
-| 7 | anu-chopped | 2.0 | Current | 6a - OUTPUT | anu-replicator | Machine-readable CSV format |
-| 8 | anu-extenbook | 3.2 | Current | 6b - OUTPUT | anu-ingestion, anu-research | Human-readable 4-sheet Excel workbooks |
-| 9 | anu-visualize | 5.0 | Current | 7 - VISUALIZATION | anu-chopped, anu-replicator | Interactive visualization (Plotly Dash / R Shiny) |
-| 10 | anu-publish | 2.1 | Current | 8a - DISTRIBUTION | anu-replicator, anu-chopped | GitHub replication channel |
-| 11 | anu-drive | 1.1 | Current | 8b - DISTRIBUTION | anu-replicator, anu-chopped, anu-extenbook | Google Drive consumer channel |
-| 12 | anu-archive | 1.0 | Current | 8c - DISTRIBUTION | anu-replicator, anu-publish, anu-drive | Audit-grade transparency channel |
-| 13 | anu-review | 4.1 | Current | Floating | none | Quality audit (14 dimensions + D13/D14 gates) |
+| 6 | anu-replicator | 4.2 | Current | 5 - REPLICATION | anu-ingestion, anu-research, anu-extension | L01/P02/V03 reproduction package |
+| 7 | anu-chopped | 3.0 | Current | 6a - OUTPUT | anu-replicator | Machine-readable CSV format |
+| 8 | anu-extenbook | 4.0 | Current | 6b - OUTPUT | anu-ingestion, anu-research | Human-readable 4-sheet Excel workbooks |
+| 9 | anu-visualize | 6.1 | Current | 7 - VISUALIZATION | anu-chopped, anu-replicator | Interactive visualization (Plotly Dash / R Shiny) |
+| 10 | anu-publish | 2.3 | Current | 8a - DISTRIBUTION | anu-replicator, anu-chopped | GitHub replication channel |
+| 11 | anu-drive | 2.0 | Current | 8b - DISTRIBUTION | anu-replicator, anu-chopped, anu-extenbook | Google Drive consumer channel |
+| 12 | anu-archive | 2.0 | Current | 8c - DISTRIBUTION | anu-replicator, anu-publish, anu-drive | Audit-grade transparency channel |
+| 13 | anu-review | 5.1 | Current | Floating | none | Quality audit (14 dimensions + D13/D14 gates) |
 | 14 | anu-docs | 3.0 | Current | Floating | anu-research, anu-ingestion | Per-series documentation (T1/T2/T3 tiers) + the Anu Explainer |
-| 15 | anu-variant | 1.4 | Current | Floating | none | Methodology variant tracking (VPRs) |
-| 16 | anu-ledger | 2.2 | Current | Infrastructure | anu-ingestion | Artifact inventory + per-series stage tracking |
-| 17 | anu-architecture | 2.1 | Current | Infrastructure | anu-ingestion, anu-replicator | Format standard; BEA/BLS/FRED cache schemas |
-| 18 | anu-doctor | 2.4 | Current | Infrastructure | none | Framework (D01-D19) + project (P01-P39) self-audit |
+| 15 | anu-variant | 2.0 | Current | Floating | none | Methodology variant tracking (VPRs) |
+| 16 | anu-ledger | 3.0 | Current | Infrastructure | anu-ingestion | Artifact inventory + per-series stage tracking |
+| 17 | anu-architecture | 3.0 | Current | Infrastructure | anu-ingestion, anu-replicator | Format standard; BEA/BLS/FRED cache schemas |
+| 18 | anu-doctor | 2.12 | Current | Infrastructure | none | Framework (D01-D22) + project (P01-P51) self-audit; read-only by default |
 | 19 | anu-build | 1.3 | Current | Orchestrator | anu-research, anu-adequacy, anu-ingestion, anu-extension, anu-replicator, anu-chopped, anu-extenbook, anu-visualize, anu-review, anu-docs, anu-variant, anu-ledger, anu-architecture, anu-publish, anu-drive, anu-archive, anu-doctor, anu-scaffold | Master orchestrator: 9-stage pipeline + 4-file cascade |
 | 20 | anu-pipeline | 3.2 | Superseded | (was Orchestrator) | none | Superseded by anu-build; still ships full instructions |
 | 21 | anu-rebuild | 1.1 | Superseded | (was Rebuild meta-skill) | anu-doctor, anu-ingestion, anu-publish, anu-pipeline, anu-scaffold | Superseded by anu-build (mode=rebuild); still ships full instructions |
 
-All 21 declare `part-of: Anu Framework v12.2`.
+All 21 declare `part-of: Anu Framework v12.3`.
+
+**Verification.** This table is checked mechanically, not by eye: `anu-doctor`
+D04 compares every row's version against that skill's `SKILL.md` frontmatter,
+D05 does the same against `ANU_FRAMEWORK_OVERVIEW.md`, and D06 requires the two
+documents to agree with each other. A stale cell here is a build failure, not a
+cosmetic defect. Last verified against the tree by `python tools/check_framework.py`
+on 2026-09-05.
 
 ## The superseded pair - resolved July 2026
 
@@ -101,4 +108,4 @@ Skills 10, 11, 12 are siblings - same upstream inputs, three audiences:
 
 ---
 
-*Maintained alongside `ANU_FRAMEWORK_OVERVIEW.md`. Part of the Anu Framework v12.2.*
+*Maintained alongside `ANU_FRAMEWORK_OVERVIEW.md`. Part of the Anu Framework v12.3.*

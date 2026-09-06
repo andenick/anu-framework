@@ -1,7 +1,8 @@
 # Anu Framework `series_registry.json` Schema Specification
 
-**Schema version**: 2.0.0
-**Spec version**: 1.0 (May 2026)
+**Schema version**: 2.3.0
+**Spec version**: 2.0 (May 2026)
+**Last updated**: 2026-09-05 (Anu v12.3: `D`/`XS` canonical prefixes reconciled with anu-ingestion — `AD` is legacy; `version` row 2.3.0; the canonical object shape for `series` stated with the array dialect tolerated on read; `validation.expected_red` documented for anu-doctor P40b). Prior: 2026-05-19 (2.3.0 — `validation.reference_values` required; the extension binary invariant; the `chopped_format` enum).
 **Authoritative JSON Schema**: [`../schemas/series_registry.schema.json`](../schemas/series_registry.schema.json)
 **Reference implementation**: `<project>/Technical/series_registry.json`
 
@@ -13,7 +14,7 @@ The `series_registry.json` is the single source of truth for every Anu Framework
 
 Until now the registry's shape has been described only informally in `anu-ingestion/SKILL.md` (lines ~80-220) and learned by reading the reference implementation. This document gives the contract a formal name and a machine-readable JSON Schema (Draft 2020-12) so that loaders can validate registries on read, CI can gate registry edits, and new projects can scaffold conformant registries from day one. The schema is intentionally permissive in places (`additionalProperties: true` on most objects) so existing projects continue to parse; required fields and enums are enforced strictly where the contract is settled.
 
-Conventions: series IDs follow the prefix scheme declared in the registry's `prefix_scheme` block. **Canonical prefixes are `D` (Data Series, primary) and `AD` (Additional Data Series).** The single-letter `D` and two-letter `AD` were chosen to avoid collision with `anu-architecture`'s eight `anu-architecture` phase prefixes (S/L/P/V/M/A/O/E). Project-optional extensions are documented per-project in `MIGRATION/PREFIX_SCHEME.md` if used. Validating regex: `^(D|AD|<project_ext>)\d{3,4}(-[A-Z]|-EXT|-COMBINED)?$`. `anu-doctor` P12 validates conformance. Figure IDs use the compact `Fig{C}.{N}` form with optional letter suffix (`Fig2.4A`). Source ref IDs are uppercase identifiers (`BEA_1966_LTEG`). Years are integers; periods are `[start, end]` integer pairs. Examples below illustrate the schema; substitute your project's prefix scheme as appropriate.
+Conventions: series IDs follow the prefix scheme declared in the registry's `prefix_scheme` block. **Canonical prefixes are `D` (Data Series, primary; common project alias `S`) and `XS` ("Extra Series": appendix series and series from other studies), per Series ID Spec v2.2 (`anu-ingestion/SKILL.md`).** `AD`, `AS` and `ES` are **LEGACY** prefixes — `anu-doctor` P12 rejects them; migrate with the AS/ES→XS recipe in anu-ingestion `migrate-scheme`. The single-letter `D` and two-letter `XS` avoid collision with `anu-architecture`'s eight phase prefixes (S/L/P/V/M/A/O/E). Project-specific prefix extensions are documented per-project in `MIGRATION/PREFIX_SCHEME.md` and declared in the registry's `prefix_scheme` block. Every `XS` entry carries `xs_class: "appendix"|"external_study"` and `xs_attribution`. Validating regex: `^(D|XS|<project_ext>)\d{3,4}(-[A-Z]|-EXT|-COMBINED)?$`. *(Reconciled 2026-09-05: this paragraph previously named `AD` canonical, which contradicted anu-ingestion and the check that enforces it.)* `anu-doctor` P12 validates conformance. Figure IDs use the compact `Fig{C}.{N}` form with optional letter suffix (`Fig2.4A`). Source ref IDs are uppercase identifiers (`BEA_1966_LTEG`). Years are integers; periods are `[start, end]` integer pairs. Examples below illustrate the schema; substitute your project's prefix scheme as appropriate.
 
 ---
 
@@ -21,14 +22,15 @@ Conventions: series IDs follow the prefix scheme declared in the registry's `pre
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `version` | string | yes | Registry schema version. Currently `"2.0.0"`. |
+| `version` | string | yes | Registry schema version. Currently `"2.3.0"` (matches the header of this document; older registries may still carry `"2.0.0"`/`"2.1.0"`/`"2.2.0"`). |
 | `project` | string | yes | Short project code (used for internal references; not the public-facing slug). |
-| `prefix_scheme` | object | yes (v11.0+) | Declares which prefixes the project uses. Canonical: `{"primary": "D", "additional": "AD"}`. Projects may add a third prefix documented in `MIGRATION/PREFIX_SCHEME.md` if their data genuinely requires it (should be rare). |
+| `prefix_scheme` | object | yes (v11.0+) | Declares which prefixes the project uses. Canonical: `{"primary": "D", "additional": "XS"}` (`AD` is legacy). Projects may add a third prefix documented in `MIGRATION/PREFIX_SCHEME.md` if their data genuinely requires it (should be rare). |
 | `notation` | string | no | Documentation string describing the series-ID notation in use. |
 | `generated` | string (date) | no | ISO date `YYYY-MM-DD` the registry was generated. |
-| `architecture` | string | no | Free-text framework version label, e.g., `"Anu Framework v12.2"`. |
+| `architecture` | string | no | Free-text framework version label, e.g., `"Anu Framework v12.3"`. |
+| `chopped_format` | enum | no (default `"wide"`) | One of `"wide"` or `"long"`. Declares the Anu Chopped CSV layout this project emits. **Wide-form** (canonical default): Row 1 = series-level metadata; Row 2 = column IDs `Year, S###-A, S###-B, ...`; Row 3+ = data. **Long-form**: header row `year, value, subseries_id, source_id, units`; one row per (year, subseries) pair. Long-form is preferred when subseries cardinality varies across years. `anu-doctor` P04 is format-aware and reads this field. |
 | `drive_config` | object | no (recommended) | Distribution metadata consumed by `/anu-drive`. If absent, `anu-drive` synthesizes from top-level fields; explicit `drive_config` is preferred. |
-| `series` | object | yes | Map of series ID -> series object. Property names MUST match the project's declared `prefix_scheme` (canonical: `^(D\d{3}\|AD\d{3,4})(-[A-Z]\|-EXT\|-COMBINED)?$`). |
+| `series` | object | yes | Map of series ID -> series object. Property names MUST match the project's declared `prefix_scheme` (canonical: `^(D\d{3}\|XS\d{3,4})(-[A-Z]\|-EXT\|-COMBINED)?$`). **The canonical shape is an object keyed by series ID.** A JSON *array* of series objects (each carrying `series_id` / `id` / `sid`) is a non-canonical layout found in web-registry and replication-package dialects; `anu-doctor` ≥ 2.8 normalises it on read and reports `_series_layout: list` rather than crashing, and any other shape is reported as `UNSUPPORTED-LAYOUT` (exit 3). New registries MUST use the object form. |
 | `figures` | object | no | Map of figure ID -> figure spec. Property names MUST match `^Fig\d+\.\d+[A-Z]?$`. |
 | `sources` | object | no | Map of source ref_id -> source descriptor. Property names MUST be uppercase identifiers. |
 
@@ -36,19 +38,19 @@ Top-level skeleton:
 
 ```json
 {
-  "version": "2.0.0",
+  "version": "2.3.0",
   "project": "<project-code>",
   "prefix_scheme": {
     "primary": "D",
-    "additional": "AD"
+    "additional": "XS"
   },
   "notation": "{PREFIX}{NNN}-{LETTER} with R:{YYYY} for reindexed display",
   "generated": "2026-MM-DD",
   "drive_config": { "...": "..." },
-  "series":   { "D001": { "...": "..." }, "AD1001": { "...": "..." } },
+  "series":   { "D001": { "...": "..." }, "XS1001": { "...": "..." } },
   "figures":  { "Fig2.1": { "...": "..." } },
   "sources":  { "BEA_1966_LTEG": { "...": "..." } },
-  "architecture": "Anu Framework v12.2"
+  "architecture": "Anu Framework v12.3"
 }
 ```
 
@@ -71,27 +73,44 @@ Consumed only by `/anu-drive`. Schema:
 
 ## Series Object
 
-Every entry under `series` is one base series. The required fields are `name`, `chapter`, `figures`, `subseries`, and `validation`. The series must also identify its data origin via at least one of `source_file`, `source_series`, or `source_columns`.
+Every entry under `series` is one base series. The series must identify its data origin via at least one of `source_file`, `source_series`, or `source_columns`.
+
+### Minimum Required Fields (enforced by anu-doctor P21)
+
+Every series entry MUST contain these fields. Absence is a FAIL-severity issue.
+
+| Field | Type | Constraint |
+|---|---|---|
+| `name` | string | Non-empty. |
+| `chapter` | integer | `>= 0`. Chapter 0 is reserved for framework-derived, cross-cutting, or external analytical series not attributable to a single chapter (for example Extra Series using the canonical `XS` prefix). |
+| `status` | string | Must be a value from the status taxonomy in [`anu-ingestion/SKILL.md`](../skills/anu-ingestion/SKILL.md) — that table is the enforced vocabulary, read by anu-doctor P06/P06b. |
+| `units` | string | Non-empty. Series-level units; subseries may override. |
+| `content_type` | string | One of `time_series`, `cross_sectional`, `theoretical`, `derived`. |
+| `year_range` | `[int, int]` | Required when `content_type` is `time_series` or `derived`. |
+| `subseries` | object | Must be present. May be `{}` only for tier-2 input tables that declare a `subseries_note`. |
+| `figures` | array of string | Figure IDs that depend on this series. May be empty for tier-2 input tables. |
+| `validation` | object | Reference values and expected ranges. |
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | yes | Human-readable name. |
-| `chapter` | integer | yes | Chapter number in the underlying work. |
+| `chapter` | integer | yes | Chapter number in the underlying work. `0` = cross-cutting / analytical / additional series not tied to a specific chapter. |
 | `figures` | array of string | yes | Figure IDs that depend on this series. May be empty for tier-2 input tables. |
 | `tier` | integer (1 or 2) | no | Two-tier classification (see Tiers below). Absent or `1` for analytical series; `2` for raw input tables. |
 | `source_file` | string | conditional | Path to source CSV under the Chopped root. |
 | `source_series` | string or array | conditional | Parent series ID(s) for composite series. |
 | `source_columns` | object | conditional | Map of logical role -> parent subseries column ID. |
-| `year_range` | `[int, int]` | no | Series lifetime. |
+| `year_range` | `[int, int]` | conditional | Series lifetime. **Required** when `content_type` is `time_series` or `derived`. |
 | `data_type` | string | no | Content classification (see Enums). |
-| `content_type` | string | no | Alias used by anu-framework rules. |
-| `units` | string | no | Series-level units (often deferred to subseries). |
+| `content_type` | string | yes | Framework content classification. One of `time_series`, `cross_sectional`, `theoretical`, `derived`. |
+| `units` | string | yes | Series-level units (subseries may override). |
+| `status` | string | yes | Pipeline status from the status taxonomy in `anu-ingestion/SKILL.md`. |
 | `description` | string | no | One-line description. |
 | `subseries_note` | string | no | Free-text used when `subseries` is empty (typical for wide tier-2 tables). |
 | `subseries` | object | yes | Map of subseries ID -> subseries object. May be empty for wide tier-2 tables. |
 | `construction` | array | no | Ordered construction steps. |
 | `construction_steps` | array | no | Legacy/free-text variant. |
-| `extension` | object or null | no | Modern-API extension config, or `null` if none. |
+| `extension` | object or null | yes | Modern-API extension config, or **explicitly `null`** if not extended. See the **Extension Binary Invariant** below. |
 | `validation` | object | yes | Reference values and expected ranges. |
 | `concurrent_series` | object | no | Numerator/denominator components for ratio series. |
 | `proxy` | boolean | no | True if extension uses a proxy. Requires `proxy_justification`. |
@@ -129,6 +148,18 @@ Three patterns produce a valid series object:
 ## Subseries Object
 
 Property keys under `subseries` must be valid subseries IDs (e.g., `S001-A`, `S001-EXT`, `S001-COMBINED`). Each subseries documents one column of source or derived data.
+
+### Subseries Suffix Convention
+
+| Suffix | Semantic | Cardinality |
+|---|---|---|
+| `-A` through `-Z` | Source data components, intermediate transforms, reindexed variants. Letter assignment is sequential per series. | 0..26 per series |
+| `-EXT` | Extension data from a modern API. Must match `extension.output_subseries` when the series has an `extension` block. | 0..1 per series |
+| `-COMBINED` | Final spliced series combining book-period and extension data. Must match `extension.combined_subseries`. | 0..1 per series |
+
+`-B` is a **regular component letter**, not a synonym for `-EXT`. Legacy projects that used `-B` for extension data must migrate to `-EXT`. The ID regex remains `^{PREFIX}\d{3,4}(-[A-Z]|-EXT|-COMBINED)?$`.
+
+Every non-empty subseries entry MUST carry the CRITICAL fields `name` (non-empty string), `period` (`[int, int]`) and `units` (non-empty string). Absence of any one of them is a FAIL in anu-doctor P22.
 
 | Field | Type | Required | Criticality | Description |
 |---|---|---|---|---|
@@ -312,8 +343,8 @@ The `extension` block on a series declares how the original series is carried fo
 | `aggregation` | enum or null | yes | `annual_average` \| `annual_sum` \| `end_of_period` \| `start_of_period` \| `null`. |
 | `splice_year` | integer | yes | Year at which extension takes over. |
 | `splice_method` | enum | yes | `growth_rate` \| `direct` \| `level` \| `ratio`. |
-| `output_subseries` | string | yes | Subseries ID for the extension (matches `^S\d{3}-EXT$`). |
-| `combined_subseries` | string | yes | Subseries ID for the spliced output (matches `^S\d{3}-COMBINED$`). |
+| `output_subseries` | string | yes | Subseries ID for the extension (matches `^{parent}-EXT$`, prefix-agnostic — see the general SID regex above). |
+| `combined_subseries` | string | yes | Subseries ID for the spliced output (matches `^{parent}-COMBINED$`, prefix-agnostic). |
 | `reindexed_subseries` | string | no | Optional reindex-to-match subseries ID. |
 | `vintage_policy` | enum | yes | `latest` \| `specific` \| `alfred`. |
 | `alfred_date` | string (date) | conditional | Required when `vintage_policy="alfred"`. |
@@ -363,17 +394,56 @@ Example extension (reference implementation `S001`, lines 169-189):
 
 EPR location convention: the EPR markdown is written to `Technical/docs/series/S###_EPR.md` and bundled into the Replicator at `data/user-inputs/EPR/`. The `provenance` block is the canonical input.
 
+
+### Extension Binary Invariant
+
+**A series is either extended or it is not.** The `extension` object is the single
+authoritative descriptor of that state. There is no "alternative channel" pattern — no
+`via_subseries: true`, no implicit extension by naming convention.
+
+**Detection is on REGISTRY FIELDS, never on a subseries id suffix.** A series is treated
+as extended if any of: (a) `series.extension` is non-null (not `null`, not `{}`);
+(b) `series.year_range_extension` is populated; (c) any subseries carries a `role`
+starting `extension_` (`extension_raw`, `extension_reindexed`). `anu-doctor` P36 keys on
+those field signals — matching `-EXT` / `-COMBINED` suffixes is case-sensitive and
+silently misses lettered or lower-case extension-column conventions, which is exactly how
+an unextended series can look extended and vice versa.
+
+| When | `extension` value | Required co-state | Forbidden co-state |
+|------|-------------------|-------------------|---------------------|
+| Extended (any field signal a/b/c present) | object carrying the full extension block (`api`, `api_series_id`, `frequency`, `aggregation`, `splice_year`, `splice_method`, `output_subseries`, `combined_subseries`, `vintage_policy`, `provenance{...}`). **P36 hard-gates the subset** `api` / `splice_year` / `splice_method` / `provenance` / `output_subseries` / `combined_subseries`; the rest are required by this spec but not P36-enforced. | an extended `status`; extension subseries carry `role: extension_raw` / `role: extension_reindexed`; an EPR exists at `docs/series/{sid}_EPR.md` with all six provenance fields populated | — |
+| Not extended | **`null`** | a book-period, study-complete, unavailable or pending `status` | no populated `year_range_extension`; no subseries with an `extension_*` role; no EPR file |
+
+**External-study exemption** (`xs_class: external_study`): such a series MAY carry a
+non-null `extension` block describing the **source study's own** extension rather than a
+this-project temporal one. It MUST then set `extension.performed_by`:
+
+- `"source_study"` — the block documents the external study's extension. The series has no
+  this-project extension, may keep `status: study_complete`, and is **exempt** from the
+  Extended-row co-state requirements. This resolves what would otherwise be a
+  contradiction between "study_complete requires an EPR" and "the binary invariant forbids
+  a non-null `extension` on an unextended series".
+- `"this_project"` — this project performed the extension; the full Extended-row
+  requirements apply.
+
+`performed_by` is required whenever an `external_study` series has a non-null `extension`;
+absent, P36 WARNs and default-interprets `source_study`. Non-`external_study` series are
+implicitly `this_project`.
+
+`anu-doctor` P36 (FAIL) enforces the invariant in both directions.
+
 ---
 
 ## Validation Object
 
-Drives the post-construction validator and the anu-review D8 dimension.
+Drives the post-construction validator and the anu-review D8 dimension. **Every series MUST carry `validation.reference_values` and `validation.tolerance` in the registry.** A validator that re-reads the source workbook at runtime is operationally fine, but it does not substitute for the registry-side audit-trail field: `anu-doctor` P32 (FAIL) enforces that a validator's hardcoded benchmarks and the registry's `reference_values` agree.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `reference_values` | object or array | yes | Year-keyed values for assertion checks. |
+| `expected_red` | object or array | recommended (anu-doctor P40b) | Declares how this series' validator is proven **non-vacuous**: `{"perturbation": "shuffle"|"negate"|"scale", "factor": 2.0, "target": "<data file or subseries>", "input_arg": "--input", "input_env": "<ENV_VAR>"}`. anu-doctor runs the validator against a perturbed scratch copy of the named input and FAILs the series if the validator still passes — a validator that cannot go red is not a validator. Absent ⇒ WARN, "no expected-red case declared" (migration tier). Alternatives it also accepts: a `tests/expected_red_<sid>.py` file, or a `mutation_check.py` matrix covering the series id. |
 | `expected_range` | `[number, number]` | yes | Hard min/max bounds for the constructed series. |
-| `tolerance` | number | no | Relative tolerance for `reference_values` (default 0.01 = 1%). |
+| `tolerance` | number | yes | Relative tolerance for `reference_values` (canonical default 0.01 = 1%). |
 | `target_end_year` | integer or null | no | Required end-year after extension. |
 | `row_count` | object | no | For `cross_sectional` series: `{expected, tolerance}`. |
 | `note` | string | no | Free-text. |

@@ -7,7 +7,7 @@ search-hints: build pipeline orchestrate rebuild resume stage gate cascade
 argument-hint: [command] [options]
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 requires: anu-research, anu-adequacy, anu-ingestion, anu-extension, anu-replicator, anu-chopped, anu-extenbook, anu-visualize, anu-review, anu-docs, anu-variant, anu-ledger, anu-architecture, anu-publish, anu-drive, anu-archive, anu-doctor, anu-scaffold
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
 # Anu Build v1.3
@@ -195,7 +195,7 @@ For each series in each cohort, in topo order:
 Between every pair of adjacent stages:
 
 1. All required artifacts present for every series in cohort
-2. `anu-doctor` project mode (P01–P39) zero FAIL-severity failures
+2. `anu-doctor` project mode (P01–P51) zero FAIL-severity failures
 3. `anu-review` score for floating dimensions in scope >= 80
 4. STEP_LOG closed, LEDGER regenerated, NARRATIVE appended, PIPELINE_STATE advanced
 5. `Technical/Handoffs/HANDOFF_YYYYMMDD_HHMMSS.md` written (at session boundaries)
@@ -261,7 +261,7 @@ executes another skill.
 **What the gates actually check.** Every gate is an artifact-**presence** check,
 plus a numeric read where the project genuinely records a number (the Stage 2
 adequacy score). A passing gate means the required files exist — not that their
-contents are correct. Content correctness is `anu-doctor` project mode (P01–P39)
+contents are correct. Content correctness is `anu-doctor` project mode (P01–P51)
 and `anu-review`. The ledger records this in its own `note` field.
 
 The modules are importable if a project wants to build on them:
@@ -320,7 +320,7 @@ also ship a thin local shim that hard-codes its own `--project` value.
 | anu-docs | Per-series docs + Anu Explainers (`docs/explainers/{SID}_EXPLAINER.md`, anu-docs v3.0) | Floating quality enrichment; explainers REQUIRED before Stage 8a `web`-profile publish (DOC11) |
 | anu-variant | Variant registry | Floating methodology tracking |
 | anu-ledger | `ANU_LEDGER.json` | Per-series state after every action |
-| anu-doctor | P01–P39 results | Gate enforcement |
+| anu-doctor | P01–P51 results | Gate enforcement |
 | anu-architecture | Format standard | Stage 0 validation |
 
 ---
@@ -371,5 +371,5 @@ never written, and the promises have been removed rather than left dangling.
 
 ---
 
-*Part of the Anu Framework v12.2 — Master Orchestrator*
+*Part of the Anu Framework v12.3 — Master Orchestrator*
 *Lineage: anu-rebuild v1.1 + anu-pipeline v3.2 → anu-build v1.0*

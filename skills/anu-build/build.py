@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anu Build — orchestration state machine for the Anu Framework v12.2.
+"""Anu Build — orchestration state machine for the Anu Framework v12.3.
 
 Computes the construction order for a project, maintains the four-file
 documentation cascade, evaluates each stage's acceptance gate, and names
@@ -24,7 +24,7 @@ Usage:
 
 Helper modules live in `lib/` beside this file; stdlib only.
 
-Part of the Anu Framework v12.2 — see anu-build/SKILL.md.
+Part of the Anu Framework v12.3 — see anu-build/SKILL.md.
 """
 from __future__ import annotations
 
@@ -261,7 +261,7 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         f"# Handoff — {state.get('project', '?')}\n\n"
         f"**Date**: {ts}\n"
         f"**Current Stage**: {current} ({label})\n"
-        f"**Framework**: Anu Framework v12.2\n\n"
+        f"**Framework**: Anu Framework v12.3\n\n"
         f"**Project root**: `{project}`\n\n"
         f"## Status\n\nAll paths below are relative to the project root above.\n\n"
         f"- `Build/BUILD_NARRATIVE.md` — what happened recently\n"
@@ -295,7 +295,7 @@ def cmd_handoff(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Anu Build — orchestration state machine for Anu Framework v12.2. "
+        description="Anu Build — orchestration state machine for Anu Framework v12.3. "
                     "Plans, tracks and gates a build; does not execute stage work.")
     parser.add_argument("--project", type=str, default=None,
                         help="Project root (default: cwd)")

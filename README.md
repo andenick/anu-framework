@@ -1,9 +1,25 @@
 # Anu Framework
 
-**Version 12.2** · A **21-skill** framework — 19 current pipeline skills plus 2
+**Version 12.3** · A **21-skill** framework — 19 current pipeline skills plus 2
 superseded-but-still-shipped ones — for **agent-driven data construction,
 empirical research, and reproducible publication**, designed so the outputs
 reproduce without agents.
+
+**What's new in 12.3 — the enforcement release.** The framework described fifteen
+defect classes that no check actually enforced, and a review reading the specs
+against real projects found every one of them live somewhere: dead paths to
+archived projects, exceptions swallowed on data paths, credentials sitting in
+trees, coverage windows the data did not support, units that disagreed with their
+own source, exports carrying ids their registry did not hold, and validators that
+passed on any input at all. `anu-doctor` 2.12 closes them in code — twelve new
+project checks (P44–P51 plus P06b/P09b/P29b/P40b), two new framework checks
+(D20 package contract, D22 entry-point integrity), a registry-shape gate that
+turns a crash into an honest `UNSUPPORTED-LAYOUT` exit, and a **read-only
+default**. `anu-publish` 2.3 adds the rights and parity gates and a package
+generator; a new [package contract](docs/ANU_PACKAGE_SCHEMA.md) and
+[re-certification rule](docs/RECERTIFICATION.md) say what a published package and
+a certification claim actually have to be. No check was softened to keep a
+previously-green project green.
 
 The framework covers the full lifecycle, orchestrated by `anu-build`:
 
@@ -156,10 +172,11 @@ For human use:
 ## Self-audit
 
 ```bash
-python tools/check_framework.py      # framework invariants (D01-D19)
+python tools/check_framework.py      # framework invariants (D01-D22)
 python tools/audit_publish.py --strict   # pre-publication scrub audit
 python skills/anu-publish/audit.py --self-test   # prove the scrub gate is armed
 python tools/generate_skill_graph.py --check     # prove the skill graph matches frontmatter
+python -m pytest -q tests            # the checkers' own expected-red self-tests
 ```
 
 The D##-checks verify version consistency across the matrix/overview/frontmatter
@@ -170,9 +187,16 @@ detection. CI runs the first two on every push and pull request.
 ### Current self-audit state
 
 `tools/check_framework.py` **exits 0 on `main`: 0 failures, 0 warnings, across
-all 19 checks and all 21 skills.** There are **no exemptions** — nothing is
-skipped, ignored or excluded to reach that result. What closed the last of it,
-in July 2026:
+all 21 checks and all 21 skills.** There are **no exemptions** — nothing is
+skipped, ignored or excluded to reach that result.
+
+One result on that line needs reading carefully. **D20 passes vacuously here**,
+and says so: it audits publish packages under a `--packages-root` you supply, and
+this repository ships none, so it reports `no packages discovered — this is a
+vacuous pass, not a clean estate`. A check that has measured nothing must never
+read like a check that measured everything and found nothing.
+
+What closed the last of the rest, in July 2026:
 
 | Check | Was | Now |
 |---|---|---|
@@ -192,8 +216,8 @@ there is nothing left to find, not because anything is exempted:
   itself and its own deny-list, which necessarily contain matching patterns
   (see [`docs/GATE_DESIGN.md`](docs/GATE_DESIGN.md) §6(b)).
 - `python skills/anu-publish/audit.py --self-test` proves the deny-list is still
-  armed: 5 patterns, 5 positive and 4 negative fixtures. A gate that cannot fail
-  is not a gate (§6(c)).
+  armed: 14 detectors, 9 positive and 6 negative fixtures. A gate that cannot
+  fail is not a gate (§6(c)).
 
 If a future change makes a check fail and the finding will not be fixed, the
 rule is an exemption recorded per [`docs/GATE_DESIGN.md`](docs/GATE_DESIGN.md)
@@ -227,6 +251,6 @@ If you use the framework in academic work:
   author = {Anu Framework contributors},
   year   = {2026},
   url    = {https://github.com/andenick/anu-framework},
-  version = {12.2.0}
+  version = {12.3.0}
 }
 ```

@@ -1,16 +1,16 @@
 ---
 name: anu-ingestion
-version: "5.2"
-description: "Comprehensive data intake standard covering Knowledge Base construction, data import, absorption into a definitive internal format, series decomposition, provenance documentation, content type classification, identity systems, and source authenticity verification. Includes agent-executed migrate-scheme procedure for cross-project ID remapping (incl. the AS/ES→XS recipe), Series ID Spec v2.2 (D/XS canonical, xs_class sectioning), publish/triage/display_name registry fields, and the standardized series-status taxonomy. DPRs are authored per-series by the agent. Stage 3 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+version: "5.5"
+description: "Comprehensive data intake standard covering Knowledge Base construction, data import, absorption into a definitive internal format, series decomposition, provenance documentation, content type classification, identity systems, and source authenticity verification. Includes agent-executed migrate-scheme procedure for cross-project ID remapping (incl. the AS/ES→XS recipe), Series ID Spec v2.2 (D/XS canonical, xs_class sectioning), publish/triage/display_name registry fields, the object-keyed `series` container contract, and the enforced series-status taxonomy (with the optional `validation_class` companion). DPRs are authored per-series by the agent. Stage 3 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
 when-to-use: "User needs to set up a data project, import raw data, build series_registry.json, decompose series, document provenance, migrate an ID scheme across an existing project, or scaffold a cohort of DPRs."
 search-hints: "ingestion import data series registry decompose provenance knowledge base dpr migrate scheme batch cohort taxonomy status enum absorption"
 argument-hint: "[action] [target]"
 allowed-tools: Read, Write, Grep, Glob, Bash
 requires: anu-research
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Ingestion v5.2
+# Anu Ingestion v5.5
 
 **Stage 3 — INGESTION**
 
@@ -85,7 +85,7 @@ Every `XS` entry MUST carry two classification fields in the registry (they driv
 | Field | Values | Purpose |
 |---|---|---|
 | `xs_class` | `"appendix"` \| `"external_study"` | Whether the series is an appendix of the main book/study, or attributable to another study |
-| `xs_attribution` | string | The appendix reference (e.g., `"Shaikh 2016, Appendix 6.8"`) or the study citation it comes from |
+| `xs_attribution` | string | The appendix reference (e.g., `"<Author> <Year>, Appendix 6.8"`) or the study citation it comes from |
 
 Projects may extend the scheme with additional prefixes when genuinely required — document in `MIGRATION/PREFIX_SCHEME.md` with one-line justification per extension prefix. `anu-doctor` P12 validates that every series ID's prefix is either canonical (D, XS) or listed in the project's declared extension set. The common project-specific primary alias is `S` (Study Series). **`AS` ("Analytical/Additional Series"), `ES` ("External Study Series"), and the pre-v2.2 canonical `AD` are LEGACY prefixes** — they are no longer valid aliases, `anu-doctor` rejects them, and existing projects migrate via the AS/ES→XS recipe in the migrate-scheme procedure below.
 
@@ -134,6 +134,21 @@ Vintages are tracked in `LOAD_LOG.json`, not in the series ID:
 
 The **single source of truth** for all series metadata. Located at `Technical/series_registry.json` in the project and `config/series_registry.json` in the Replicator. Every downstream output reads from this file.
 
+#### `series` container shape (v5.5, canonical)
+
+The top-level `series` value is an **object keyed by series ID** — that is the canonical shape, and **every new registry MUST use it**:
+
+```json
+"series": {
+  "D001": { "name": "...", "status": "book_period_validated", "subseries": { } },
+  "XS003": { "name": "...", "xs_class": "appendix", "xs_attribution": "..." }
+}
+```
+
+An **array form**, where each entry carries its own `series_id`, is found in web-registry and replication-package dialects. It is **tolerated on read**: `anu-doctor` (≥ 2.8) normalises it and reports `_series_layout: list`, then applies every registry check to the normalised entries. It is not a second canonical shape — do not author one.
+
+Any other shape (a string, a number, a missing `series` key) is `UNSUPPORTED-LAYOUT`: the doctor exits 3 rather than silently reporting a clean registry it never actually read.
+
 #### Required Fields Per Series
 
 | Field | Type | Description |
@@ -146,14 +161,40 @@ The **single source of truth** for all series metadata. Located at `Technical/se
 | `validation` | object | Reference values and expected ranges |
 | `publish` | bool | Whether the series is included in public outputs (web export, downloads, API). Culled/broken/signal-less series set `false`. |
 | `triage` | object | `{"verdict": "publish"\|"fix"\|"cull", "reason": "...", "date": "YYYY-MM-DD"}` — every series must have a triage verdict before the publish stage; no `fix` verdicts may remain open at publish time |
+| `validation_class` | string | **OPTIONAL companion metadata** (v5.3). One of `book_verified` \| `pipeline_consistent` \| `theoretical` \| `extension_only` \| `study_replication`. Declares *what kind of assurance* the series' validation actually provides, so certification claims can partition by class instead of blanket-counting. See § Validation Class. |
 
 `XS`-prefixed series additionally require `xs_class` and `xs_attribution` (see Series ID Specification v2.2).
+
+#### Validation Class (optional companion metadata, v5.3)
+
+`status` records where a series sits in the pipeline; `validation_class` records **what kind of evidence its validation is** — a distinction the flat status enum blurs. It is optional, but when present it drives honest certification.
+
+| `validation_class` | Meaning | Typical `status` |
+|---|---|---|
+| `book_verified` | V03 checks the shipped data against an **independent book-period anchor** (a published figure or table); the load-bearing fidelity claim | `book_period_validated`, `book_period_partial:*` |
+| `pipeline_consistent` | V03 passes but only checks internal/round-trip consistency (no independent book anchor) — a weaker assurance than `book_verified` | any `*_validated` |
+| `theoretical` | Validated construction of a theoretical/analytic curve; no calendar period | `theoretical_validated` |
+| `extension_only` | Validated against a post-book source; no book-period observation exists | `extension_only_validated` |
+| `study_replication` | Faithful reproduction of an external study's series, validated against that study | `study_complete` |
+
+**Certification language (MANDATORY guidance).** A project-level certification MUST **partition series by `validation_class`** — e.g. *"91 book_verified / 8 theoretical / 2 extension_only / 8 study_replication / 9 data_unavailable"* — and MUST NOT report a blanket *"N PASS"* or *"N validated"* that conflates classes. A theoretical curve passing `PASS_THEORETICAL` is **not** evidence about book-period fidelity, and an extension-only series validated against a post-book source is **not** book-verified; folding either into a single "validated" headline overstates the book-verified corpus (a framework review of an audited project measured roughly 7% inflation from exactly this conflation). `anu-review` D13/D14 carry the mirror of this rule.
 
 Plus one of the source patterns below, depending on series type.
 
 #### Status Taxonomy
 
 The `status` field tracks each series through the data pipeline. Each status implies a minimum set of required artifacts that `anu-doctor` enforces.
+
+**This table is the ENFORCED vocabulary (v5.5).** `anu-doctor`'s status checks (P06 shape, P06b taxonomy) accept exactly the rows below, plus the parameterised forms `pending:<dependency>`, `partial:<reason>` and `retired[:reason]` — evaluated against every registry dialect, object-keyed or list-normalised. Anything else is reported. In particular the `validated:<scope>` colon forms seen in some older project dialects are **not** rows of this table; they are reported as legacy with a migration hint:
+
+| Legacy literal | Canonical status |
+|---|---|
+| `validated:book_period` | `book_period_validated` |
+| `validated:theoretical` | `theoretical_validated` |
+| `validated:extension_only` | `extension_only_validated` |
+| `validated:book_and_extension` | `validated_book_and_extension` |
+
+This SKILL.md is the taxonomy authority; the checker mirrors it (Code is Source of Truth cuts both ways — the enum here is the spec, the regex follows it).
 
 | Status | Meaning | Required Artifacts | EPR Required? |
 |---|---|---|---|
@@ -162,14 +203,37 @@ The `status` field tracks each series through the data pipeline. Each status imp
 | `loaded` | L01 loader exists and runs | DPR, L01 | No |
 | `book_period_validated` | V03 validator passes for book period | DPR, L01, P02, V03 | No |
 | `book_period_partial:{reason}` | Partial book data (e.g., `1948_1961`) | DPR, L01, P02, V03 | No |
+| `theoretical_validated` | Theoretical/analytic construction with **no calendar book period**; V03 verifies the *documented construction* under the theoretical variant (validator outcome `PASS_THEORETICAL`) | DPR, L01, P02, V03 | No |
+| `extension_only_validated` | Shipped data lies **entirely outside** the book period; validated against its own documented (post-book) source, not a book-period anchor | DPR, EPR, L01, P02, V03 | **Yes** (documents the post-book source + why there is no book overlap) |
 | `validated_book_and_extension` | Book + extension data validated | DPR, EPR, L01, P02, V03 | **Yes** |
 | `validated_book_and_extension_partial` | Extension exists but incomplete | DPR, EPR, L01, P02, V03 | **Yes** |
 | `study_complete` | External/additional series fully validated, no temporal extension needed | DPR, EPR, L01, P02, V03 | **Yes** (documents why no extension) |
 | `benchmark_only_matrix_derived` | Calculated from matrix/benchmark data | DPR, P02, V03 | No |
 | `extension_methodology_documented` | EPR written but extension not yet run | DPR, EPR | No |
 | `pending:{dependency}` | Blocked on upstream series | DPR | No |
+| `retired[:reason]` | Terminal: permanently withdrawn/absorbed (v5.4) | DPR (historical record only) | No |
 
 The `study_complete` status resolves false-positive EPR warnings for series that are fully validated but have no temporal extension (e.g., cross-study comparisons, external study replications). It requires an EPR that documents why no extension is needed, but does NOT imply `-EXT`/`-COMBINED` subseries exist.
+
+##### `theoretical_validated` and `extension_only_validated` (v5.3)
+
+These two statuses close a taxonomy gap: a theoretical curve or a post-book-only extension used to be parked under `book_period_validated`, a **category error** — there is no book *period* to have validated against. Each carries a required `content_type` and a defined validator-outcome mapping:
+
+| Status | Required `content_type` | `year_range_book` | Validator outcome that earns it | Distinguishing rule |
+|---|---|---|---|---|
+| `theoretical_validated` | `theoretical` (or `derived` for an analytic construct) | `null`, or an **output-level axis** (e.g. `[0,75]` on an income or factor-ratio axis, not calendar years) | `PASS_THEORETICAL` | V03 checks the documented construction/curve shape, not calendar-year benchmarks. Never counts toward the book-period corpus. |
+| `extension_only_validated` | `time_series` | declared but with **zero chopped rows inside it** | extension-only validation (e.g. `PASS_EXTENSION_ONLY`; equivalently a book-period `data_unavailable` verdict paired with a validated post-book extension) | The series ships only a post-book `-EXT`/extension subseries and is validated against its own post-book source; it must **not** claim `book_period_validated`, whose contract is "V03 passes *for the book period*". |
+
+**Rollup / certification rule (v5.3):** neither status may be counted under `book_period_validated` in any `by_status` rollup or certification claim. See § *Validation Class* above for the companion metadata and the mandatory partition-by-class certification language — the honest fix for the book-period over-statement that motivated the taxonomy addition.
+
+##### `retired[:reason]` (v5.4)
+
+A **terminal** status for a series a project has permanently withdrawn — absorbed into a successor, superseded, or retired on a ratified audit verdict. The optional lowercase suffix names the reason (e.g. `retired:absorbed_into_successor`, `retired:superseded`). Contract:
+
+- Terminal: a `retired` series is never extended, validated, exported, or counted in any completeness/certification claim; it keeps its registry entry for provenance (ID-space integrity, crosswalks) with `publish: false`.
+- Artifact expectations mirror `data_unavailable`: no L01/P02/V03 triad, no chopped CSV, no `year_range` obligation; the DPR remains as the historical record with its `Status:` line synced.
+- Distinct from `data_unavailable` (data never existed / cannot be obtained — not a withdrawal) and from ad-hoc project flags. Before v5.4, projects worked around the gap with `data_unavailable` plus a boolean "retired" flag, or with a non-conforming literal that tripped P06. Both patterns are superseded; a boolean flag may be kept as extra provenance but no longer carries the semantics.
+- `anu-doctor` accepts the status in its status regex and exempts `retired*` wherever `data_unavailable*` is exempted (P02 triad, P07-family artifact checks, `year_range`, chopped completeness).
 
 #### Series Type Patterns
 
@@ -336,11 +400,11 @@ Templates: `templates/DPR_TEMPLATE.md`, `templates/FPR_TEMPLATE.md`
 
 | Pattern | Domain | Example |
 |---------|--------|---------|
-| `D{NNN}` / `AD{NNNN}` | Data series | D001, AD1001 |
+| `D{NNN}` / `XS{NNN}` | Data series (canonical prefixes; `AD` is LEGACY) | D001, XS1001 |
 | `{PREFIX}{NNN}-{LETTER}` | Subseries | D001-A |
 | `Fig{C}.{N}` | Figures (no space) | Fig2.1 |
 | `T{NNN}` | Tables | T001 |
-| `V-{DOM}{NN}-{MTH}` | Variants | V-PR01-SHT |
+| `V-{DOM}{NN}-{MTH}` | Variants | V-PR01-BAS |
 
 Figure IDs must be consistent across `series_registry.json`, research JSONs, DPRs, FPRs, and decomposition files. Always use the compact form without spaces.
 
@@ -514,8 +578,11 @@ Canonical reference: `<data-repository>/docs/DATA_CHECKOUT_CONTRACT.md`.
 - **v5.0** (May 2026) — Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 3 — INGESTION), machine-listed Inputs/Outputs tables, Acceptance Gates (including Five Core Principles as invariants), Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage to Stage 3. All substantive content preserved including Series ID Spec v2.1, registry schema, eight sub-processes, Two-Tier Architecture, and migrate-scheme procedure.
 - **v5.1** (May 2026) — Added Status Taxonomy table with artifact requirements and EPR flags. Added `study_complete` status for fully-validated series with no temporal extension. Documented project-specific prefix extensions (S/ES/AS convention). Cross-references SERIES_REGISTRY_SCHEMA.md v2.1.0.
 - **v5.2** (June 2026) — Series ID Specification v2.2: canonical prefixes now `{D: primary, XS: extra}`; `AS`/`ES`/`AD` declared LEGACY and rejected by anu-doctor. New mandatory XS classification fields (`xs_class`, `xs_attribution`) driving website sectioning. New mandatory registry fields: `display_name` (public naming, per ANU_NAMING_STANDARD), `publish`, `triage`; per-subseries `label` + `units` required, `mixed_*` unit strings banned (per UNITS_VALIDATION_STANDARD). Added AS/ES→XS migration recipe (steps 8–12) to migrate-scheme.
+- **v5.3** (July 2026) — Status-taxonomy extension: added canonical statuses `theoretical_validated` (theoretical/analytic constructions passing `PASS_THEORETICAL`, no calendar book period) and `extension_only_validated` (post-book-only data validated against its own source, not a book anchor), each with a defined `content_type` + validator-outcome mapping. Added the OPTIONAL `validation_class` companion registry field (`book_verified` / `pipeline_consistent` / `theoretical` / `extension_only` / `study_replication`) and the mandatory partition-by-class certification language (no blanket "N PASS"). Spec/taxonomy-layer release.
+- **v5.4** (August 2026) — Terminal `retired[:reason]` status added: permanently withdrawn or absorbed series get a canonical terminal status instead of the `data_unavailable`-plus-flag or non-conforming-literal workarounds. Artifact expectations mirror `data_unavailable`; never counted in completeness or certification. The checker's status regex and its exemption sites were patched in the same change.
+- **v5.5** (2026-09-05) — Anu v12.3 spec clarifications from the framework skeptical review, no field additions: (1) **`series` container shape** — the object keyed by series ID is canonical and required for new registries; the array form (each entry carrying `series_id`) found in web-registry and replication-package dialects is tolerated on read and normalised by `anu-doctor` (reported as `_series_layout: list`); any other shape is `UNSUPPORTED-LAYOUT` (exit 3). (2) **The Status Taxonomy table is the ENFORCED vocabulary** — the doctor's status checks (P06 shape, P06b taxonomy) accept exactly its rows plus `retired[:reason]`, `pending:<dep>` and `partial:<reason>`, on every registry dialect; the legacy `validated:<scope>` colon forms are reported with a migration hint (`validated:book_period` → `book_period_validated`, `validated:theoretical` → `theoretical_validated`, `validated:extension_only` → `extension_only_validated`, `validated:book_and_extension` → `validated_book_and_extension`). (3) `SERIES_REGISTRY_SCHEMA.md` reconciled to this document (D/XS canonical, AD legacy; schema 2.3.0; `validation.expected_red` documented for the anchor-independence check).
 
 ---
 
-*Part of the Anu Framework v12.0 — Comprehensive Data Construction Framework*
+*Part of the Anu Framework v12.3 — Comprehensive Data Construction Framework*
 *Replaces: Anu Standard v2.2*

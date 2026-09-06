@@ -14,7 +14,7 @@ drift from reality. Artifact detection is filesystem presence only — this
 module never inspects the contents of a loader, validator, or CSV, and
 never infers that a step "probably" ran.
 
-Stdlib only. Part of the Anu Framework v12.2 — see anu-build/SKILL.md.
+Stdlib only. Part of the Anu Framework v12.3 — see anu-build/SKILL.md.
 """
 from __future__ import annotations
 

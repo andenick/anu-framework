@@ -16,13 +16,13 @@ quality auditing, orchestrated by `anu-build`.
 
 ```
 anu-framework/
-├── README.md                        # Framework overview (19 active skills, v12.2)
+├── README.md                        # Framework overview (19 active skills, v12.3)
 ├── LICENSE                          # MIT
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── CODE_OF_CONDUCT.md
 ├── docs/
-│   ├── ANU_FRAMEWORK_OVERVIEW.md    # Complete architecture overview (v12.2)
+│   ├── ANU_FRAMEWORK_OVERVIEW.md    # Complete architecture overview (v12.3)
 │   ├── ANU_FRAMEWORK_GLOSSARY.md    # Canonical vocabulary
 │   ├── SKILL_VERSION_MATRIX.md      # Per-skill version table
 │   ├── SERIES_REGISTRY_SCHEMA.md    # Registry schema reference
@@ -103,4 +103,4 @@ Wealth of Nations* (1994) — 64 series, the first project built end-to-end on
 
 *Originally drafted 2026-05-09 during the predecessor-architecture → AnuData Architecture
 integration (AnuData → Anu Architecture rename 2026-05-15); updated 2026-06-10 to
-describe the shipped v12.2 repository.*
+describe the shipped v12.3 repository.*

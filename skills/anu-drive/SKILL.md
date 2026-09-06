@@ -1,24 +1,24 @@
 ---
 name: anu-drive
-version: "1.1"
-description: "Consumer-facing Google Drive distribution package. Generates a shareable folder with master data file (all final series), individual Extenbooks, LaTeX-compiled methodology PDF with clickable per-series documentation, and plain-text README. Designed for non-technical scholars who need constructed data without GitHub or command-line access."
+version: "2.0"
+description: "Consumer-facing Google Drive distribution package. Generates a shareable folder with master data file (all final series), individual Extenbooks, LaTeX-compiled methodology PDF with clickable per-series documentation, codebook CSV, and plain-text README/CITATION. Designed for non-technical scholars who need constructed data without GitHub or command-line access."
 when-to-use: "User wants to share constructed data with a scholar via Google Drive, create a consumer-friendly data package, generate a methodology PDF documenting all series, or produce a single shareable folder from Anu Framework outputs"
-search-hints: "drive share google folder package consumer scholar distribution methodology pdf extenbook"
-argument-hint: "[generate|validate|update] [project_path]"
+search-hints: "drive share google folder package consumer scholar distribution methodology pdf extenbook codebook"
+argument-hint: "[generate|validate|update|manifest] [project_path]"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 requires: anu-replicator, anu-chopped, anu-extenbook
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Drive Standard v1.1
+# Anu Drive v2.0
 
 ## Overview
 
 | Property | Value |
 |----------|-------|
 | Skill Name | Anu Drive |
-| Version | 1.1 |
-| Part Of | Anu Framework v12.2 |
+| Version | 2.0 |
+| Part Of | Anu Framework v12.3 |
 | Created | 2026-05-12 |
 | Updated | 2026-05-14 — added the `generate_drive_package.py` generator script |
 | Purpose | Generate a self-contained, consumer-facing data distribution folder for sharing via Google Drive |
@@ -60,6 +60,11 @@ It is **idempotent** — re-running on an unchanged registry produces an
 identical package. It prints a currency note listing any registry series
 that lack a final CSV and were therefore not shipped.
 
+If the registry carries no `drive_config` block, the generator synthesizes
+one from the top-level registry fields (`author`, `original_work`, `book`),
+defaulting the license to `CC-BY-4.0`, and updates `registry["drive_config"]`
+in memory so the README and CITATION helpers see the synthesized values.
+
 ---
 
 ## Purpose
@@ -78,7 +83,7 @@ Anu Drive fills the middle ground: richer than a data dump, simpler than a repli
 
 ### Sibling channels
 
-Anu Drive is **Stage 8b** — one of three sibling distribution channels. Anu Publish (8a) targets developers on GitHub; Anu Archive (8c) bundles the comprehensive audit-grade package for reviewers and Zenodo. A project may ship any subset; `anu-archive` mirrors this Drive package into its `data/` directory. See `anu-pipeline/SKILL.md` for the Stage 8a/8b/8c map.
+Anu Drive is **Stage 8b** — one of three sibling distribution channels. Anu Publish (8a) targets developers on a code-hosting platform; Anu Archive (8c) bundles the comprehensive audit-grade package for reviewers, journal data editors and long-term archival. A project may ship any subset; `anu-archive` mirrors this Drive package into its `data/` directory. See `anu-pipeline/SKILL.md` for the Stage 8a/8b/8c map.
 
 ### Design Principles
 
@@ -1004,17 +1009,30 @@ Output: `DRIVE_VALIDATION_REPORT.md` with PASS/WARN/FAIL per rule.
 
 ---
 
+## Documentation Cascade Writes
+
+| Cascade file | Trigger | Content written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (generate, validate, update, manifest) | `{action, project, version, timestamp, gate_result, validation_results}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of generation results, series that were not shipped, and validation status |
+| `ANU_LEDGER.json` | Stage 8b completion | Patch: `drive_coverage` updated; the package is marked as shipped, with version and series count |
+| `PIPELINE_STATE.json` | Generate/validate completion | `stage_8b_drive` block updated with gate result, version, and artifact path |
+
+---
+
 ## Integration with Anu Framework
 
-| Skill | Relationship |
-|-------|-------------|
-| **Anu Replicator** | Source of all constructed data and Extenbooks |
-| **Anu Chopped** | Master CSV follows Chopped format conventions (adapted for consumer use) |
-| **Anu Extenbook** | Individual series files are Extenbooks with standardized renaming |
-| **Anu Publish** | Sibling distribution channel — anu-publish targets GitHub, anu-drive targets Google Drive |
-| **Anu Review** | Drive package should only be generated after review score >= 85% |
-| **Anu Ledger** | Drive generation is a ledger event — track what was shipped and when |
-| **Anu Research** | research.json entries populate the methodology PDF's theoretical context |
+| Skill | Relationship | Artifact flow |
+|-------|-------------|---------------|
+| **Anu Replicator** (Stage 5) | Upstream — source of all constructed data and Extenbooks | `data/final-data/` → master file + `Series/` |
+| **Anu Chopped** (Stage 6a) | Upstream — the master CSV follows Chopped format conventions, adapted for consumer use | Chopped CSVs → master CSV format |
+| **Anu Extenbook** (Stage 6b) | Upstream — individual series files are Extenbooks with standardized renaming | Extenbooks → `Series/` folder |
+| **Anu Publish** (Stage 8a) | Sibling channel — Publish targets a code repository, Drive targets Google Drive | independent outputs from the same upstream |
+| **Anu Archive** (Stage 8c) | Sibling channel — Archive mirrors this Drive package into its `data/` directory | Drive package → Archive `data/` |
+| **Anu Review** | Quality gate — the Drive package should only be generated after a review score >= 85% | review score → generate prerequisite |
+| **Anu Ledger** | Coverage tracker — Drive generation is a ledger event | ledger updated on completion |
+| **Anu Research** (Stage 1) | Content source — research JSON entries populate the methodology PDF's theoretical context | `S###_research.json` → methodology theoretical context |
+| **Anu Build** | Orchestrator — Drive is Stage 8b | stage gate checked; `PIPELINE_STATE.json` updated |
 
 ### Pipeline Position
 
@@ -1096,6 +1114,14 @@ Everything is written to `{project}/Outputs/{ProjectName}_Drive_v{VERSION}/`. Ge
 
 ## Acceptance Gates
 
+Three overall verdicts, computed from the rule results:
+
+| Gate | Criteria | Effect |
+|------|----------|--------|
+| SHARE-READY | Every FAIL-severity rule in D01–D17 passes and the scrubbing checklist is verified | The package may be shared externally |
+| DRAFT | D01 (folder structure) plus D07/D08/D09 (scrubbing) pass | Usable for internal review; the methodology PDF may still be a `--draft` placeholder |
+| NOT READY | Any FAIL-severity rule fails | The package must not be shared; fix the blocking issues first |
+
 **Before generating** — the six prerequisites under Generation Process: a populated `series_registry.json`; a successful `replicate.py` run (all L## and P## complete); Extenbooks present; Chopped CSVs present; V## validation passed; `tectonic` available. Recommended, not enforced: an Anu Review score >= 85% before any external sharing.
 
 **After generating** — `/anu-drive validate {drive_folder}` writes `DRIVE_VALIDATION_REPORT.md` against rules D01–D17. By severity:
@@ -1119,9 +1145,22 @@ The Manual Review Checklist under Scrubbing Protocol is a human gate and has no 
 
 - **Pipeline Stage**: 8b (Distribution — Google Drive)
 - **Upstream**: Stage 5 Replicator, Stage 6 Chopped + Extenbook
-- **Downstream**: None (terminal output — the scholar receives this)
+- **Downstream**: Stage 8c Archive, which mirrors this package into its `data/` directory. Otherwise terminal — the scholar receives this folder
 - **Adequacy Relevance**: N/A (all adequacy checks happen upstream)
 - **Key Handoff**: The Drive folder IS the handoff — it leaves the internal workspace and goes to the recipient
+
+---
+
+## Data Repository Integration
+
+A Drive package **does not ship shared data-repository source data**. Consumers of this channel are scholars who want the constructed series, not the upstream raw holdings, and re-shipping a repository's contents would both bloat the folder and re-distribute material under someone else's terms.
+
+What the package carries instead:
+
+- the project-derived series (master file, per-series Extenbooks, codebook), and
+- the project's own provenance manifests as breadcrumbs — enough for a reader to see which repository source a series came from and go get it themselves.
+
+Anyone who needs the upstream data checks it out of the repository directly. This keeps the D08/D09 scrubbing rules satisfiable: a repository path in a shipped file is a leak, while a repository *source identifier* recorded in provenance is an attribution.
 
 ---
 
@@ -1146,7 +1185,8 @@ The Manual Review Checklist under Scrubbing Protocol is a human gate and has no 
 |---------|------|---------|
 | 1.0 | 2026-05-12 | Initial release — folder structure, master file spec, series library, methodology PDF, README template, validation rules, generation process, LaTeX specification |
 | 1.1 | 2026-05-14 | Shipped `generate_drive_package.py` — canonical generator. Master XLSX has a single sheet ("All Time Series") holding time-series and derived series only; cross-sectional / theoretical / panel-indexed series are excluded from the master and ship only as individual per-series workbooks in `Series/`. Master CSV mirrors that sheet. Validation rules are advisory in v1.1; FAIL/WARN enforcement is on the v1.2 roadmap. |
-| 1.1.1 | 2026-05-15 | Generator robustness: (a) falls back to `Technical/chopped/` + `Technical/extenbooks/` if the canonical `Technical/ANU_REPLICATOR/data/final-data/` layout is absent; (b) accepts `{SID}.csv` filenames if `{SID}_final.csv` glob is empty; (c) auto-detects Chopped 3-row CSV format vs standard 1-row header; (d) synthesizes a `drive_config` block from top-level registry fields (`author`, `original_work`, `book`) if absent, with `CC-BY-4.0` license default; (e) `registry["drive_config"]` is updated in-memory so downstream README/CITATION helpers see the synthesized values. Validated against the Shaikh-Tonak reference project layout. |
+| 1.1.1 | 2026-05-15 | Generator robustness: (a) falls back to `Technical/chopped/` + `Technical/extenbooks/` if the canonical `Technical/ANU_REPLICATOR/data/final-data/` layout is absent; (b) accepts `{SID}.csv` filenames if `{SID}_final.csv` glob is empty; (c) auto-detects Chopped 3-row CSV format vs standard 1-row header; (d) synthesizes a `drive_config` block from top-level registry fields (`author`, `original_work`, `book`) if absent, with `CC-BY-4.0` license default; (e) `registry["drive_config"]` is updated in-memory so downstream README/CITATION helpers see the synthesized values. Validated against a reference-replication project layout. |
+| 2.0 | 2026-09-05 | Rewritten to the framework common template. Added a three-verdict Acceptance Gate table (SHARE-READY / DRAFT / NOT READY) above the per-rule severity table, a Documentation Cascade Writes table (STEP_LOG + NARRATIVE + LEDGER + PIPELINE_STATE), stage labels and artifact flows in the integration table — including the Stage 8c Archive sibling, which mirrors this package into its `data/` directory — and a Data Repository Integration section stating that repository source data is never re-shipped, only referenced. The `drive_config` synthesis behaviour is now documented under Generator script rather than only in this history. `manifest` added to the argument hint. All substantive content preserved, including the six components, the twelve-step generation process, the D01–D17 rules, the LaTeX specification and the scrubbing protocol. |
 
 ---
 
@@ -1160,12 +1200,11 @@ The Manual Review Checklist under Scrubbing Protocol is a human gate and has no 
 
 ---
 
-## Canonical references
+## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
 - [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) — the formal `series_registry.json` schema.
 
 ---
 
-*Part of the Anu Framework v12.2 — Consumer Distribution Package*
-*v1.0 — May 2026*
+*Part of the Anu Framework v12.3 — Consumer Distribution Package*

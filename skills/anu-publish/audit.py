@@ -12,18 +12,23 @@ This is the canonical implementation of `/anu-publish audit`. It runs BEFORE
 
 Where the deny-list comes from
 ------------------------------
-The patterns are DATA, not source. They live in `scrub_patterns.json` next to
-this script, in the shape `{"fail": [{"pattern", "label"}, ...], "warn": [...]}`.
+Two halves, deliberately:
 
-The shipped `scrub_patterns.json` is deliberately organization-neutral: it
-matches the *classes* of reference that leak — absolute Windows drive paths,
-POSIX home directories, UNC shares, email addresses, decision-log codes. It
-does not enumerate any organization's private directory names, tool names,
-project codenames or usernames, because a published deny-list of private names
-is itself a disclosure of those names.
+1. **Data patterns** — `scrub_patterns.json` next to this script, in the shape
+   `{"fail": [{"pattern", "label"}, ...], "warn": [...]}`. These match the
+   *classes* of reference that leak by their shape alone — absolute drive
+   paths, POSIX home directories, UNC shares, email addresses, decision-log
+   codes.
+2. **Built-in detector groups** (below) — three classes that need more than a
+   line-shaped regex: relative workspace paths, internal process jargon, and
+   HTML comments in shipped markdown. Each has a tunable severity and a
+   configurable token list, because which directory names and which jargon
+   count as internal differs per installation.
 
-Add your own organization-specific names in a private overlay file that you do
-not commit. Resolution order (each step wins over the next):
+Neither half enumerates any organization's private tool names, project
+codenames or usernames: a published deny-list of private names is itself a
+disclosure of those names. Add your own in a private overlay you do not commit.
+Resolution order (each step wins over the next):
 
   1. --patterns <file>
   2. $ANU_SCRUB_PATTERNS
@@ -45,7 +50,7 @@ the gate into decoration. Per docs/GATE_DESIGN.md §6(a), any exemption you do a
 record a reason, an owner and a review-by date.
 
 Self-exemptions (hard-coded, narrow — docs/GATE_DESIGN.md §6(b)):
-  - this audit script, which carries the self-test fixtures;
+  - this audit script, which carries the detector definitions and fixtures;
   - the deny-list files, which carry the patterns.
 
 Usage:
@@ -54,9 +59,13 @@ Usage:
   python audit.py --report json         # machine-readable JSON output
   python audit.py --project <path>      # audit a different project root
   python audit.py --patterns <file>     # additional deny-list overlay
+  python audit.py --detector-config <f> # retune the built-in detector groups
+  python audit.py --path-severity fail  # relative-workspace-path severity
+  python audit.py --jargon-severity warn
+  python audit.py --comment-severity warn
   python audit.py --self-test           # prove the deny-list is armed
 
-Part of the Anu Framework v12.2 — see anu-publish/SKILL.md.
+Part of the Anu Framework — see anu-publish/SKILL.md.
 """
 from __future__ import annotations
 
@@ -72,6 +81,76 @@ from pathlib import Path
 DEFAULT_PATTERN_FILE = Path(__file__).resolve().parent / "scrub_patterns.json"
 OVERLAY_FILENAME = ".anu_scrub_patterns.json"
 OVERLAY_ENV_VAR = "ANU_SCRUB_PATTERNS"
+DETECTOR_CONFIG_FILENAME = ".anu_detector_config.json"
+
+# ---------------------------------------------------------------------------
+# Built-in detector group 1 — relative workspace paths.
+#
+# A drive-letter regex only catches absolute paths. Real exports leak RELATIVE
+# ones too: a shipped document that points at `<workspace>/shared/notes.md` names a
+# tree the reader does not have and cannot get.
+#
+# A *path-like* token is one of the configured root directory names followed by
+# '/', with EITHER a second path segment OR a file extension — so prose ("the
+# Inputs/ folder", "see Technical/") does not false-positive while a real
+# reference (<workspace>/shared/notes.md, <workspace>/x/data.csv) is caught.
+#
+# Two default tiers, because the roots are not equally private:
+#   * PATH_ROOTS_FAIL  — trees that exist only inside an authoring workspace.
+#   * PATH_ROOTS_WARN  — the framework's OWN documented project-layout names.
+#     The framework's docs legitimately spell these, so they are surfaced for
+#     review rather than failed outright. Promote them with --path-severity or
+#     move them between tiers in a detector config.
+# ---------------------------------------------------------------------------
+PATH_ROOTS_FAIL = ("Council", "Projects", "SalvagedInputs")
+PATH_ROOTS_WARN = ("Technical", "Inputs", "Outputs")
+
+
+def path_leak_regex(roots: tuple[str, ...] | list[str]) -> re.Pattern:
+    """Compile the relative-workspace-path detector for a set of root names."""
+    alts = "|".join(re.escape(r) for r in roots if r)
+    return re.compile(
+        r"(?<![\w./\\-])(?:" + alts + r")/"
+        r"(?:[\w.\-]+/[\w.\-/]*|[\w\-]+\.[A-Za-z0-9]+)")
+
+
+# ---------------------------------------------------------------------------
+# Built-in detector group 2 — internal process jargon.
+#
+# Process names and authoring-agent identifiers are meaningless outside the
+# organization that coined them and identify internal tooling. The literal
+# tokens below are DETECTION PATTERNS, not references: this file is the one
+# place a scrub gate is allowed to name what it looks for.
+#
+# JARGON_TOKENS is a plain token list so an installation can retune it without
+# editing code (see --detector-config). AGENT_ID_RE catches the shapes that
+# authoring-agent identifiers take rather than any specific agent's name.
+# ---------------------------------------------------------------------------
+DEFAULT_JARGON_TOKENS = ["HDARP", "SPHDARP"]
+AGENT_ID_RE = re.compile(r"\b(?:opus|sonnet|haiku)-subagent[\w\-]*"
+                         r"|\b[\w\-]*-?fanout\b"
+                         r"|\bsubagent[_\-]?id\b")
+PIPELINE_JARGON_RES = [
+    (re.compile(r"\*\*Phase\*\*:\s*\d"), "pipeline phase marker"),
+    (re.compile(r"\bPipeline stage\b"), "pipeline-stage jargon"),
+    (re.compile(r"\bPhase \d+\s+adequacy\b"), "phase/adequacy jargon"),
+]
+
+# ---------------------------------------------------------------------------
+# Built-in detector group 3 — HTML comments in shipped markdown. Authoring
+# markers (`<!-- kb:… -->`) survive rendering invisibly and routinely carry
+# internal notes.
+# ---------------------------------------------------------------------------
+HTML_COMMENT_RE = re.compile(r"<!--")
+
+DEFAULT_CFG = {
+    "path_sev": "auto",     # 'auto' = FAIL for PATH_ROOTS_FAIL, WARN for the rest
+    "jargon_sev": "warn",
+    "comment_sev": "warn",
+    "path_roots_fail": list(PATH_ROOTS_FAIL),
+    "path_roots_warn": list(PATH_ROOTS_WARN),
+    "jargon_tokens": list(DEFAULT_JARGON_TOKENS),
+}
 
 # Fixtures for --self-test. They live here, in the one file the audit exempts
 # from itself, so that no fixture line can be mistaken for a real finding.
@@ -81,12 +160,18 @@ SELF_TEST_MUST_FLAG = [
     "cache = /home/someone/.cache/anu",
     r"share = \\fileserver\team\data",
     "maintainer: someone@example.org",
+    "see <workspace>/shared/handover.md for the rest",
+    "extracted with the HDARP reading protocol",
+    "authored by opus-subagent-07",
+    "<!-- kb: internal note -->",
 ]
 SELF_TEST_MUST_NOT_FLAG = [
     "See https://fred.stlouisfed.org/docs/api/api_key.html",
     "from pathlib import Path",
     'registry = json.load(open("series_registry.json"))',
     "| S001 | Industrial production | index_2017=100 |",
+    "    except Exception as e:",
+    "the Inputs/ folder is read-only",
 ]
 
 
@@ -167,15 +252,92 @@ def load_scrub_patterns(project_root: Path, overlay: Path | None = None
     return fail, warn, sources
 
 
-def self_test(fail_patterns: list, warn_patterns: list) -> int:
+def load_detector_config(project_root: Path, path: str | None) -> dict:
+    """Merge a detector-config JSON over the shipped detector defaults."""
+    cfg = dict(DEFAULT_CFG)
+    candidates: list[Path] = []
+    if path:
+        cand = Path(path)
+        if not cand.exists():
+            raise PatternConfigError(f"--detector-config file not found: {cand}")
+        candidates.append(cand)
+    candidates.append(project_root / DETECTOR_CONFIG_FILENAME)
+    for cand in candidates:
+        if not cand.exists():
+            continue
+        try:
+            data = json.loads(cand.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise PatternConfigError(f"{cand}: not valid JSON — {exc}") from exc
+        if not isinstance(data, dict):
+            raise PatternConfigError(f"{cand}: top level must be an object")
+        for key in ("path_roots_fail", "path_roots_warn", "jargon_tokens"):
+            if isinstance(data.get(key), list):
+                cfg[key] = [str(x) for x in data[key]]
+        break
+    return cfg
+
+
+def build_active_groups(fail_patterns: list, warn_patterns: list,
+                        cfg: dict) -> list[tuple]:
+    """Return an ordered [(regex, name, severity, md_only), ...] scan list.
+
+    FAIL groups are ordered before WARN so the higher severity is reported
+    first for a line matched by both. `md_only` restricts a detector to .md
+    files.
+    """
+    sev_map = {"fail": "FAIL", "warn": "WARN"}
+    groups: list[tuple] = []
+    for pat, name in fail_patterns:
+        groups.append((pat, name, "FAIL", False))
+
+    # --- relative workspace paths -------------------------------------------
+    if cfg["path_sev"] != "off":
+        if cfg["path_sev"] == "auto":
+            tiers = [(cfg["path_roots_fail"], "FAIL"),
+                     (cfg["path_roots_warn"], "WARN")]
+        else:
+            tiers = [(list(cfg["path_roots_fail"]) + list(cfg["path_roots_warn"]),
+                      sev_map[cfg["path_sev"]])]
+        for roots, sev in tiers:
+            roots = [r for r in roots if r]
+            if roots:
+                groups.append((path_leak_regex(roots),
+                               "relative workspace path", sev, False))
+
+    # --- internal process jargon --------------------------------------------
+    if cfg["jargon_sev"] != "off":
+        jsev = sev_map[cfg["jargon_sev"]]
+        for tok in cfg["jargon_tokens"]:
+            if not tok:
+                continue
+            groups.append((re.compile(r"\b" + re.escape(tok) + r"\b"),
+                           f"internal process jargon ({tok})", jsev, False))
+        groups.append((AGENT_ID_RE, "authoring agent id", jsev, False))
+        for pat, name in PIPELINE_JARGON_RES:
+            groups.append((pat, name, jsev, False))
+
+    for pat, name in warn_patterns:
+        groups.append((pat, name, "WARN", False))
+
+    # --- HTML comments in shipped markdown ----------------------------------
+    if cfg["comment_sev"] != "off":
+        groups.append((HTML_COMMENT_RE, "HTML comment in shipped markdown",
+                       sev_map[cfg["comment_sev"]], True))
+
+    order = {"FAIL": 0, "WARN": 1}
+    groups.sort(key=lambda g: order.get(g[2], 2))
+    return groups
+
+
+def self_test(groups: list[tuple]) -> int:
     """Prove the deny-list can actually fail. Returns a process exit code."""
-    all_patterns = list(fail_patterns) + list(warn_patterns)
     problems: list[str] = []
     for line in SELF_TEST_MUST_FLAG:
-        if not any(pat.search(line) for pat, _ in all_patterns):
+        if not any(pat.search(line) for pat, _n, _s, _m in groups):
             problems.append(f"NOT FLAGGED (should be): {line!r}")
     for line in SELF_TEST_MUST_NOT_FLAG:
-        hit = next((name for pat, name in all_patterns if pat.search(line)), None)
+        hit = next((name for pat, name, _s, _m in groups if pat.search(line)), None)
         if hit:
             problems.append(f"FALSE POSITIVE [{hit}]: {line!r}")
     if problems:
@@ -184,8 +346,8 @@ def self_test(fail_patterns: list, warn_patterns: list) -> int:
         for p in problems:
             print(f"      {p}")
         return 1
-    print(f"    [anu-publish audit] SELF-TEST PASSED — {len(all_patterns)} "
-          f"pattern(s) armed; {len(SELF_TEST_MUST_FLAG)} positive and "
+    print(f"    [anu-publish audit] SELF-TEST PASSED — {len(groups)} "
+          f"detector(s) armed; {len(SELF_TEST_MUST_FLAG)} positive and "
           f"{len(SELF_TEST_MUST_NOT_FLAG)} negative fixtures behave correctly.")
     return 0
 
@@ -212,11 +374,13 @@ def is_ignored(rel_path: str, patterns: list[str]) -> bool:
         return True
     # The ONE narrow self-exemption (docs/GATE_DESIGN.md §6(b)): the gate itself and the
     # deny-list it is defined by necessarily contain matching lines (this script
-    # carries the self-test fixtures; the pattern files carry the patterns).
+    # carries the detector definitions and self-test fixtures; the pattern files
+    # carry the patterns).
     # Nothing else is exempt — a file that carries a real leak must fail.
     if (rel_path.endswith("anu-publish/audit.py")
             or rel_path.endswith("anu-publish/scrub_patterns.json")
-            or rel_path.endswith(OVERLAY_FILENAME)):
+            or rel_path.endswith(OVERLAY_FILENAME)
+            or rel_path.endswith(DETECTOR_CONFIG_FILENAME)):
         return True
     # Apply .publish_ignore patterns
     for pat in patterns:
@@ -229,24 +393,30 @@ def is_ignored(rel_path: str, patterns: list[str]) -> bool:
     return False
 
 
-def scan_file(path: Path, fail_patterns: list, warn_patterns: list
-              ) -> list[tuple[int, str, str, str]]:
-    """Return [(line_no, severity, pattern_name, line_content_trimmed), ...]."""
+def scan_file(path: Path, groups: list[tuple]) -> list[tuple[int, str, str, str]]:
+    """Return [(line_no, severity, pattern_name, line_content_trimmed), ...].
+
+    Every DISTINCT detector that matches a line is reported, not just the
+    first: one line can carry two different leak classes, and reporting only
+    the first hides the second from whoever has to remediate it. Detectors are
+    ordered FAIL-first, so the higher severity leads.
+    """
     findings = []
+    is_md = path.suffix.lower() == ".md"
     try:
         text = path.read_text(encoding="utf-8", errors="ignore")
     except Exception:
         return findings
     for lineno, line in enumerate(text.splitlines(), 1):
-        for pat, name in fail_patterns:
+        seen_names: set[str] = set()
+        for pat, name, sev, md_only in groups:
+            if md_only and not is_md:
+                continue
+            if name in seen_names:
+                continue
             if pat.search(line):
-                findings.append((lineno, "FAIL", name, line.strip()[:120]))
-                break
-        else:
-            for pat, name in warn_patterns:
-                if pat.search(line):
-                    findings.append((lineno, "WARN", name, line.strip()[:120]))
-                    break
+                findings.append((lineno, sev, name, line.strip()[:120]))
+                seen_names.add(name)
     return findings
 
 
@@ -284,7 +454,7 @@ def scan_folder_names(project_root: Path, patterns: list[str]) -> list[tuple[str
 
 
 def run(project_root: Path, strict: bool, report_format: str,
-        fail_patterns: list, warn_patterns: list, sources: list[str]) -> int:
+        groups: list[tuple], sources: list[str]) -> int:
     patterns = load_ignore_patterns(project_root)
     total_scanned = 0
     findings_by_file: dict[str, list] = {}
@@ -298,7 +468,7 @@ def run(project_root: Path, strict: bool, report_format: str,
         if path.suffix not in TEXT_EXTENSIONS:
             continue
         total_scanned += 1
-        f = scan_file(path, fail_patterns, warn_patterns)
+        f = scan_file(path, groups)
         if f:
             findings_by_file[rel] = f
 
@@ -308,11 +478,13 @@ def run(project_root: Path, strict: bool, report_format: str,
     n_fail = sum(1 for hits in findings_by_file.values() for h in hits if h[1] == "FAIL")
     n_warn = sum(1 for hits in findings_by_file.values() for h in hits if h[1] == "WARN")
     n_warn += len(folder_findings)
+    n_fail_detectors = sum(1 for g in groups if g[2] == "FAIL")
+    n_warn_detectors = len(groups) - n_fail_detectors
 
     if report_format == "json":
         out = {
             "pattern_sources": sources,
-            "patterns_armed": len(fail_patterns) + len(warn_patterns),
+            "patterns_armed": len(groups),
             "files_scanned": total_scanned,
             "files_with_findings": len(findings_by_file),
             "fail_count": n_fail,
@@ -328,7 +500,7 @@ def run(project_root: Path, strict: bool, report_format: str,
         print(json.dumps(out, indent=2))
     else:
         print(f"    [anu-publish audit] Deny-list: "
-              f"{len(fail_patterns)} FAIL + {len(warn_patterns)} WARN pattern(s) "
+              f"{n_fail_detectors} FAIL + {n_warn_detectors} WARN detector(s) "
               f"from {len(sources)} source(s): {', '.join(sources)}")
         print(f"    [anu-publish audit] Scanned {total_scanned} text files (excluding .publish_ignore)")
         if not findings_by_file and not folder_findings:
@@ -338,11 +510,13 @@ def run(project_root: Path, strict: bool, report_format: str,
             print(f"    [anu-publish audit] {n_fail} FAIL + {n_warn} WARN findings across "
                   f"{total_files} item(s):")
             for rel, hits in findings_by_file.items():
+                fails = [h for h in hits if h[1] == "FAIL"]
+                shown = fails[:5] if fails else hits[:5]
                 print(f"      {rel}:")
-                for lineno, sev, pat, line in hits[:5]:
+                for lineno, sev, pat, line in shown:
                     print(f"        L{lineno} [{sev}] [{pat}] {line}")
-                if len(hits) > 5:
-                    print(f"        ...({len(hits) - 5} more)")
+                if len(hits) > len(shown):
+                    print(f"        ...({len(hits) - len(shown)} more)")
             if folder_findings:
                 print(f"      folder-name findings:")
                 for rel, pat in folder_findings[:10]:
@@ -365,6 +539,21 @@ def main() -> int:
     p.add_argument("--patterns", default=None,
                    help="Additional deny-list overlay (JSON); merged ON TOP of "
                         "the shipped neutral defaults")
+    p.add_argument("--detector-config", default=None,
+                   help="JSON with {path_roots_fail, path_roots_warn, "
+                        "jargon_tokens} to retune the built-in detector groups")
+    p.add_argument("--path-severity", default="auto",
+                   choices=["auto", "fail", "warn", "off"],
+                   help="Severity for relative workspace-path leaks (default: "
+                        "auto — FAIL for workspace-only roots, WARN for the "
+                        "framework's own project-layout roots)")
+    p.add_argument("--jargon-severity", default="warn",
+                   choices=["fail", "warn", "off"],
+                   help="Severity for internal process jargon and agent ids "
+                        "(default: warn)")
+    p.add_argument("--comment-severity", default="warn",
+                   choices=["fail", "warn", "off"],
+                   help="Severity for HTML comments in shipped .md (default: warn)")
     p.add_argument("--self-test", action="store_true",
                    help="Prove the effective deny-list matches its fixtures, "
                         "then exit (run this in CI beside the audit)")
@@ -374,15 +563,20 @@ def main() -> int:
     try:
         fail_patterns, warn_patterns, sources = load_scrub_patterns(
             project_root, Path(args.patterns) if args.patterns else None)
+        cfg = load_detector_config(project_root, args.detector_config)
     except PatternConfigError as exc:
         print(f"    [anu-publish audit] DENY-LIST ERROR: {exc}", file=sys.stderr)
         return 2
 
-    if args.self_test:
-        return self_test(fail_patterns, warn_patterns)
+    cfg["path_sev"] = args.path_severity
+    cfg["jargon_sev"] = args.jargon_severity
+    cfg["comment_sev"] = args.comment_severity
+    groups = build_active_groups(fail_patterns, warn_patterns, cfg)
 
-    return run(project_root, args.strict, args.report,
-               fail_patterns, warn_patterns, sources)
+    if args.self_test:
+        return self_test(groups)
+
+    return run(project_root, args.strict, args.report, groups, sources)
 
 
 if __name__ == "__main__":

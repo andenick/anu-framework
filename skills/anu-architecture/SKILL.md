@@ -1,22 +1,22 @@
 ---
 name: anu-architecture
-version: "2.1"
-description: "Anu Architecture v2.1: Standardized framework for bespoke econometric data construction and analysis projects. Scaffolds folder structure, creates orchestrators, manages 8-phase script pipelines (S/L/P/V/M/A/O/E). v2.1 documents canonical cache schemas for BEA NIPA, BLS, and FRED responses (DataValue comma-stripping, UNIT_MULT exponent application, observation-list flattening) so projects sharing data sources can reuse cache readers via anu-replicator's `lib/data/` layout."
+version: "3.0"
+description: "Standardized framework for bespoke econometric data construction and analysis projects. Scaffolds folder structure, creates orchestrators, manages 8-phase script pipelines (S/L/P/V/M/A/O/E). Documents canonical cache schemas for BEA NIPA, BLS, and FRED responses (DataValue comma-stripping, UNIT_MULT exponent application, observation-list flattening) so projects sharing data sources can reuse cache readers via anu-replicator's `lib/data/` layout."
 when-to-use: "User needs to set up a new data analysis/econometric project, run a research pipeline, scaffold an Anu Architecture workspace, check Anu Architecture project status, or parse a cached BEA/BLS/FRED API response with the canonical schema."
-search-hints: "anu-architecture architecture anudata data econometrics panel analysis pipeline scaffold init research cache bea bls fred schema reader"
+search-hints: "anu-architecture architecture data econometrics panel analysis pipeline scaffold init research study cache bea bls fred schema reader"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
-argument-hint: "[init|status|run|checklist] [project_path]"
+argument-hint: "[init|status|run|checklist|version] [project_path]"
 requires: anu-ingestion, anu-replicator
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Architecture v2.1
+# Anu Architecture v3.0
 
-*Lineage: predecessor architecture v1.1 -> AnuData Architecture v2.0 (May 2026) -> Anu Architecture v2.1 (May 2026 — renamed for framework-name consistency).*
+*Lineage: predecessor architecture v1.1 -> AnuData Architecture v2.0 (May 2026) -> Anu Architecture v2.1 (May 2026 — renamed for framework-name consistency) -> Anu Architecture v3.0.*
 
 ## Stage Position
 
-**Infrastructure** — not a numbered pipeline stage. Anu Architecture is the format standard for a project's own research workspace (`Technical/AnuArchitecture/`). The orchestrator invokes it at project setup; the 8-phase pipeline it defines then runs on its own master orchestrator, independently of the framework's numbered stages.
+**Infrastructure** — not a numbered pipeline stage. Anu Architecture is the format standard for a project's own research workspace (`Technical/AnuArchitecture/`). The orchestrator invokes it at Stage 0 (INVENTORY) to validate the format standard at project setup; the 8-phase pipeline it defines then runs on its own master orchestrator, independently of the framework's numbered stages.
 
 ## Description
 
@@ -50,7 +50,7 @@ Anu Architecture is a **first-class skill within the Anu Framework**, complement
 
 | | Anu Replicator | Anu Architecture |
 |---|---|---|
-| **Purpose** | Replicate published data series (e.g., Shaikh 2016 appendices) | Original econometric research and empirical analysis |
+| **Purpose** | Replicate published data series (e.g., the empirical appendices of a book) | Original econometric research and empirical analysis |
 | **Phases** | L## + P## + V## + M## (4 phases) | S## + L## + P## + V## + M## + A## + O## + E## (8 phases) |
 | **Central config** | `series_registry.json` | `project_registry.json` |
 | **Language** | Python only | Any (R, Python, Stata, Mixed — user-configured) |
@@ -281,9 +281,9 @@ Single source of truth for study configuration:
 
 ```json
 {
-  "version": "2.1.0",
+  "version": "3.0.0",
   "project": "Project Name",
-  "architecture": "Anu Architecture v2.1",
+  "architecture": "Anu Architecture v3.0",
   "language": "R",
   "author": "Author Name",
 
@@ -455,7 +455,7 @@ Source: [Institution Name]
 Series/Table: [Specific identifier]
 Public URL: [Direct link to data page]
 Description: [What this data is]
-Original Data: https://www.anwarshaikhecon.org/ (Shaikh's published appendix)
+Original Data: [Public URL of the original author's published appendix, when replicating one]
 ```
 
 ### API Key Management
@@ -516,7 +516,7 @@ Every script execution is logged to `logs/runs/` as structured JSON:
 
 ## Versioning
 
-- **No CHANGELOG file** — git tags mark architecture milestones (e.g., `anu-architecture-v2.1`)
+- **No CHANGELOG file** — git tags mark architecture milestones (e.g., `anu-architecture-v3.0`)
 - DECISION_LOG.md tracks project-level decisions
 - Git log is the changelog
 
@@ -674,6 +674,48 @@ These are the conditions this standard treats as must-pass. They are enforced by
 | Running order respected | S → L → P (E concurrent) → V → M → A → V (diagnostics) → O, with O## last |
 | Containment | The `Technical/AnuArchitecture/` folder can be zipped and handed to a reviewer as-is |
 
+### Phase-completion gates
+
+The table above is judged once, over the whole workspace. These five gates are judged per phase as the project advances, and are what `status` reports against:
+
+| Gate | Condition |
+|------|-----------|
+| Init complete | Folder structure created, the orchestrator runs `--dry-run` successfully, `project_registry.json` is valid |
+| Data loaded | All L## complete, `LOAD_LOG.json` entries present, no errors |
+| Panel constructed | All P## complete, V## data-quality pass, `PROCESSING_LOG.json` complete |
+| Analysis complete | All A## run, V## diagnostics pass, `CHECKLIST.md` items checked |
+| Output ready | All O## run, `OUTPUT_CATALOG.json` populated, deliverables in `outputs/deliverables/` |
+
+---
+
+## Documentation Cascade Writes
+
+Anu Architecture's cascade is written by the generated pipeline itself, not by an agent: every phase leaves a durable record, so the workspace can be read back without re-running anything.
+
+| File | When written |
+|------|-------------|
+| `LOAD_LOG.json` | After every L## script execution |
+| `PROCESSING_LOG.json` | After every P## script execution |
+| `DECISION_LOG.md` | After every non-trivial methodological decision |
+| `CHECKLIST.md` | Items checked off as phases complete |
+| `ADJUSTMENT_MANIFEST.json` | After every M## manual adjustment |
+| `project_registry.json` | Study status updates after A## completion |
+| `OUTPUT_CATALOG.json` | After every O## deliverable generation |
+| Run logs (`logs/runs/run_*.json`) | After every script execution (structured JSON with input/output file hashes) |
+| `_version_history/VERSION_LOG.md` | On every `version up` — appended, never rewritten |
+
+---
+
+## Integration with Anu Framework
+
+| Skill | Relationship | What flows |
+|-------|-------------|------------|
+| **Anu Ingestion** | Convention source | `series_registry.json` shares the L##/P## naming conventions this architecture uses |
+| **Anu Replicator** | Sibling standard | L##/P## naming, glob-based auto-discovery, the `paths` module pattern, and the result-dict convention are borrowed from it |
+| **Anu Build** | Orchestrator | Invoked at Stage 0 (INVENTORY) to validate the format standard at project init |
+| **Anu Ledger** | Inventory | Can track Anu Architecture artifacts alongside replication-package artifacts |
+| **Anu Doctor** | Checker | Project-mode checks validate an Anu Architecture workspace's structure and script conventions |
+
 ---
 
 ## Anti-Patterns
@@ -728,12 +770,38 @@ This section tracks learnings from real-world usage of Anu Architecture to impro
 
 ---
 
-## Canonical references
+## Data Repository Integration
+
+Where a project draws on a shared, versioned data repository, its checkouts are **first-class cached inputs** to the L## phase — not ad-hoc downloads. Treat each checkout under `Inputs/<Repository>/[SOURCE]/` as a cache entry with three declared properties:
+
+| Property | What it means |
+|----------|---------------|
+| **Schema source** | The per-source schema published by the repository for that source (its `README` or schema file), which the L## reader parses against |
+| **Invalidation criterion** | The checkout's provenance `expiry` field, or a content-hash mismatch against the repository's canonical copy |
+| **Refresh procedure** | Re-checkout the source from the repository; never hand-edit a checkout in place |
+
+The canonical BEA NIPA / BLS / FRED cache schemas documented by this skill should cross-reference the corresponding repository layouts for those agencies where a repository holds them. Where a project-local cache schema deliberately diverges from the repository's, document why in `DECISION_LOG.md` — an undocumented divergence is how two readers of the same agency response start disagreeing.
+
+A project with no shared repository is fully supported: its L## scripts read `Inputs/` and public APIs directly, under the same Public Reproducibility Requirements.
+
+---
+
+## Version History
+
+- **v1.0** (April 2026) — Initial release of the predecessor architecture.
+- **v1.1** (April 2026) — Added evolutionary versioning (snake-shedding model), the assumptions register, and the `version` commands.
+- **v2.0** (May 2026) — Renamed to AnuData Architecture; integrated as a first-class Anu Framework skill.
+- **v2.1** (May 2026) — Renamed to Anu Architecture for framework-name consistency; documented the canonical cache schemas for BEA NIPA, BLS and FRED responses.
+- **v3.0** (2026-09-05) — Rewritten to the framework common template. Stage Position now states the Stage 0 (INVENTORY) invocation by the orchestrator. Added a phase-completion gate table (init / data loaded / panel constructed / analysis complete / output ready) beside the existing standard gates, a Documentation Cascade Writes table, an explicit Integration with Anu Framework table, a Data Repository Integration section, and this Version History. `project_registry.json` stamps bumped to `3.0.0` / `Anu Architecture v3.0`. All substantive content preserved, including the ten core principles, the eight phases, the Renumbering Protocol, evolutionary versioning and the anti-pattern table.
+
+---
+
+## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
 
 ---
 
-*Anu Architecture v2.1 — Part of the Anu Framework v12.2*
-*Lineage: predecessor architecture v1.0 (2026-04-05) -> v1.1 (2026-04-06) -> AnuData v2.0 (2026-05-09) -> Anu Architecture v2.1 (2026-05-15)*
+*Anu Architecture v3.0 — Part of the Anu Framework v12.3*
+*Lineage: predecessor architecture v1.0 (2026-04-05) -> v1.1 (2026-04-06) -> AnuData v2.0 (2026-05-09) -> Anu Architecture v2.1 (2026-05-15) -> Anu Architecture v3.0*
 *First application: an applied research project (2026-04-05)*
