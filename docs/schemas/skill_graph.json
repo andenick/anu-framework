@@ -1,6 +1,6 @@
 {
   "schema": "anu_skill_graph/1.0",
-  "framework": "Anu Framework v12.2",
+  "framework": "Anu Framework v12.3",
   "generated_by": "tools/generate_skill_graph.py",
   "source": "the `requires:` frontmatter of each skills/anu-*/SKILL.md",
   "note": "Derived artifact — do not hand-edit. Re-run the generator after any frontmatter change. An edge from A to B means B declares `requires: A`, i.e. A must be satisfied before B runs.",
@@ -9,7 +9,7 @@
   "dangling_requires": [],
   "skills": {
     "anu-adequacy": {
-      "version": "1.2",
+      "version": "2.0",
       "stage": "Stage 2",
       "requires": [
         "anu-research"
@@ -17,7 +17,7 @@
       "status": "current"
     },
     "anu-architecture": {
-      "version": "2.1",
+      "version": "3.0",
       "stage": "Infrastructure",
       "requires": [
         "anu-ingestion",
@@ -26,7 +26,7 @@
       "status": "current"
     },
     "anu-archive": {
-      "version": "1.0",
+      "version": "2.0",
       "stage": "Stage 8",
       "requires": [
         "anu-replicator",
@@ -61,7 +61,7 @@
       "status": "current"
     },
     "anu-chopped": {
-      "version": "2.0",
+      "version": "3.0",
       "stage": "Stage 6",
       "requires": [
         "anu-replicator"
@@ -78,13 +78,13 @@
       "status": "current"
     },
     "anu-doctor": {
-      "version": "2.4",
+      "version": "2.12",
       "stage": "Infrastructure",
       "requires": [],
       "status": "current"
     },
     "anu-drive": {
-      "version": "1.1",
+      "version": "2.0",
       "stage": "Stage 8",
       "requires": [
         "anu-replicator",
@@ -94,7 +94,7 @@
       "status": "current"
     },
     "anu-extenbook": {
-      "version": "3.2",
+      "version": "4.0",
       "stage": "Stage 6",
       "requires": [
         "anu-ingestion",
@@ -103,7 +103,7 @@
       "status": "current"
     },
     "anu-extension": {
-      "version": "3.5",
+      "version": "4.2",
       "stage": "Stage 4",
       "requires": [
         "anu-ingestion",
@@ -112,7 +112,7 @@
       "status": "current"
     },
     "anu-ingestion": {
-      "version": "5.2",
+      "version": "5.5",
       "stage": "Stage 3",
       "requires": [
         "anu-research"
@@ -120,7 +120,7 @@
       "status": "current"
     },
     "anu-ledger": {
-      "version": "2.2",
+      "version": "3.0",
       "stage": "Infrastructure",
       "requires": [
         "anu-ingestion"
@@ -135,7 +135,7 @@
       "superseded_by": "anu-build"
     },
     "anu-publish": {
-      "version": "2.1",
+      "version": "2.3",
       "stage": "Stage 8",
       "requires": [
         "anu-replicator",
@@ -157,7 +157,7 @@
       "superseded_by": "anu-build"
     },
     "anu-replicator": {
-      "version": "3.1",
+      "version": "4.2",
       "stage": "Stage 5",
       "requires": [
         "anu-ingestion",
@@ -167,13 +167,13 @@
       "status": "current"
     },
     "anu-research": {
-      "version": "2.1",
+      "version": "3.0",
       "stage": "Stage 1",
       "requires": [],
       "status": "current"
     },
     "anu-review": {
-      "version": "4.1",
+      "version": "5.1",
       "stage": "Floating",
       "requires": [],
       "status": "current"
@@ -187,13 +187,13 @@
       "status": "current"
     },
     "anu-variant": {
-      "version": "1.4",
+      "version": "2.0",
       "stage": "Floating",
       "requires": [],
       "status": "current"
     },
     "anu-visualize": {
-      "version": "5.0",
+      "version": "6.1",
       "stage": "Stage 7",
       "requires": [
         "anu-chopped",

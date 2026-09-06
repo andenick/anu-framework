@@ -1,24 +1,24 @@
 ---
 name: anu-variant
-version: "1.4"
-description: Track methodology variants across data series, documenting alternative construction approaches and their implications
+version: "2.0"
+description: Track methodology variants across data series, documenting alternative construction approaches and their implications. Each variant receives a unique, machine-parseable ID and a complete Variant Provenance Record (VPR).
 when-to-use: User needs to track different methodology choices, compare variant approaches, or document alternative data construction methods
-search-hints: "variant methodology alternative approach construction comparison track"
-allowed-tools: Read, Write, Bash, Glob, Grep, Edit
+search-hints: "variant methodology alternative approach construction comparison track VPR vintage"
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 argument-hint: "[action] [series_id]"
 requires: none
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Variant Standard v1.4
+# Anu Variant v2.0
 
 ## Overview
 
 | Property | Value |
 |----------|-------|
 | Skill Name | Anu Variant |
-| Version | 1.4 |
-| Part Of | Anu Framework v12.2 |
+| Version | 2.0 |
+| Part Of | Anu Framework v12.3 |
 | Created | 2026-02-26 |
 | Purpose | Track multiple methodological variants with unique IDs and full provenance |
 
@@ -43,7 +43,7 @@ Define a protocol for **tracking multiple methodological variants** of the same 
 
 | Aspect | Before Anu Variant | After Anu Variant |
 |--------|---------------------|-------------------|
-| Variant Identity | Ad-hoc names ("tonak version", "moos approach") | **Canonical IDs**: `V-SW01-AS2`, `V-SW01-TON`, `V-SW01-MOO` |
+| Variant Identity | Ad-hoc names ("the second version", "the narrow approach") | **Canonical IDs**: `V-SW01-BAS`, `V-SW01-ALT`, `V-SW01-NAR` |
 | Parameter Tracking | Embedded in code comments | **Structured VPR** with parameter tables and justifications |
 | Cross-Variant Comparison | Manual, inconsistent | **Standardized comparison protocol** with correlation matrices |
 | Data Vintage Awareness | Implicit | **Explicit vintage tagging** and download logs |
@@ -110,15 +110,15 @@ Follow the Variant ID Convention (see below). Assign a unique ID:
 V-{DOMAIN}{METRIC_NUM}-{METHOD_CODE}
 ```
 
-Example: `V-SW01-AS2` for Net Social Wage, AS2 baseline method.
+Example: `V-SW01-BAS` for Net Social Wage, baseline method.
 
 ### Step 3: Register Variant
 
 ```bash
 python variant_registry.py register \
-    --id V-SW01-AS2 \
-    --name "Net Social Wage - AS2 Baseline" \
-    --domain SW --metric SW01 --method AS2 \
+    --id V-SW01-BAS \
+    --name "Net Social Wage - Baseline" \
+    --domain SW --metric SW01 --method BAS \
     --baseline true \
     --config '{"include_indirect_taxes": true, "defense_share": 0.40}'
 ```
@@ -128,7 +128,7 @@ python variant_registry.py register \
 Create a Variant Provenance Record from template:
 
 ```
-Technical/docs/variants/V-SW01-AS2_VPR.md
+Technical/docs/variants/V-SW01-BAS_VPR.md
 ```
 
 Fill all sections: methodology, parameters, formulas, data sources, benchmarks.
@@ -138,13 +138,13 @@ Fill all sections: methodology, parameters, formulas, data sources, benchmarks.
 Run the calculator for this variant and record output paths:
 
 ```bash
-python calculate_nsw.py --variant as2
+python calculate_nsw.py --variant bas
 ```
 
 ### Step 6: Validate Against Benchmarks
 
 ```bash
-python validate_variant.py --id V-SW01-AS2 --registry Technical/VARIANT_REGISTRY.json
+python validate_variant.py --id V-SW01-BAS --registry Technical/VARIANT_REGISTRY.json
 ```
 
 ### Step 7: Cross-Variant Comparison
@@ -212,26 +212,28 @@ VARIANT_ID_PATTERN = re.compile(r'^V-([A-Z]{2})(\d{2})-([A-Z0-9]{2,3})$')
 | `MP` | Market Prices |
 | `IO` | Input-Output |
 
-### Examples (from Shaikh-Tonak project)
+### Examples (illustrative)
 
 | Variant ID | Domain | Metric | Method | Description |
 |-----------|--------|--------|--------|-------------|
-| `V-SW01-AS2` | Social Wage | NSW | AS2 baseline | Current project baseline |
-| `V-SW01-TON` | Social Wage | NSW | Tonak | Excludes indirect taxes |
-| `V-SW01-MOO` | Social Wage | NSW | Moos | Military exclusions, NIPA tables |
-| `V-PR01-SHT` | Profit Rate | General | Shaikh-Tonak | VA / KNC |
-| `V-PR01-MOH` | Profit Rate | General | Mohun | Alternative method |
-| `V-PR01-TSP` | Profit Rate | General | Tsoulfidis-Paitaridis | Alternative method |
+| `V-SW01-BAS` | Social Wage | NSW | Baseline | Current project baseline |
+| `V-SW01-ALT` | Social Wage | NSW | Alternative | Excludes indirect taxes |
+| `V-SW01-NAR` | Social Wage | NSW | Narrow | Military exclusions, national-accounts tables |
+| `V-PR01-BAS` | Profit Rate | General | Baseline | Value added / net capital stock |
+| `V-PR01-AL2` | Profit Rate | General | Alternative 2 | Alternative denominator from a second study |
+| `V-PR01-AL3` | Profit Rate | General | Alternative 3 | Alternative method from a third study |
 | `V-EX01-BAS` | Exploitation | Rate of exploitation | Baseline | Book-compatible |
-| `V-EX01-MOH` | Exploitation | Rate of exploitation | Mohun | Mohun variant |
+| `V-EX01-ALT` | Exploitation | Rate of exploitation | Alternative | External-study variant |
+
+Method codes are project-chosen; what the standard fixes is the **shape** of the ID and the requirement that every variant have one.
 
 ### Vintage Suffix (Metadata Qualifier)
 
 Not part of the canonical ID. Used in filenames and metadata:
 
 ```
-V-SW01-AS2@2024Q4    — produced with 2024 Q4 vintage data
-V-SW01-AS2@2011V     — produced with 2011 vintage NIPA data
+V-SW01-BAS@2024Q4    — produced with 2024 Q4 vintage data
+V-SW01-BAS@2011V     — produced with 2011 vintage NIPA data
 ```
 
 ---
@@ -312,7 +314,7 @@ Template: `templates/VPR_TEMPLATE.md`
 ### Standard CSV Format
 
 ```
-year, V-SW01-AS2_nsw, V-SW01-AS2_nsw_gdp, V-SW01-TON_nsw, V-SW01-TON_nsw_gdp, ...
+year, V-SW01-BAS_nsw, V-SW01-BAS_nsw_gdp, V-SW01-ALT_nsw, V-SW01-ALT_nsw_gdp, ...
 ```
 
 ### Required Analyses
@@ -386,12 +388,34 @@ Project/Technical/
 
 ## Integration with Anu Framework
 
-| Component | Relationship |
-|-----------|-------------|
-| Anu Standard | VPR references DPR series IDs; variant registry links to series catalog |
-| Anu Extension | VPR can reference EPR for extended variants; vintage tracking extends series coverage |
-| Anu Extenbook | Extenbooks can be generated per-variant showing different methodological choices |
-| Anu Review | Review protocol validates variant completeness; audit command checks all VPRs |
+| Upstream Skill | Input Artifact | This Skill Uses It For |
+|----------------|----------------|------------------------|
+| **Anu Ingestion** | `series_registry.json`, DPRs | VPR references DPR series IDs; the variant registry links to the series catalog |
+| **Anu Extension** | EPRs | VPR can reference the EPR for extended variants; vintage tracking extends series coverage |
+| **Anu Extenbook** | Extenbooks | Can be generated per variant, showing different methodological choices side by side |
+| **Anu Review** | Review protocol | Validates variant completeness; the audit command checks every registered variant has a complete VPR |
+| **Anu Ledger** | Artifact tracking | The Ledger can inventory variant artifacts alongside series artifacts |
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| `Technical/VARIANT_REGISTRY.json` | Every `register`, `compute`, `validate` or `download-vintage` action | The variant entry: config parameters, source series, output paths, benchmark values, calculator linkage, `last_computed`, `data_vintage` |
+| `V-{DOM}{NN}-{MTH}_VPR.md` | On registration (from template) and again after validation | The ten VPR sections, with the benchmark comparison table populated |
+| Comparison CSVs | After every cross-variant comparison | Year-indexed columns for every variant of the metric |
+| `VINTAGE_DOWNLOAD_LOG.json` | After every vintage download | The catalogued vintage: series, vintage identifier, source archive, retrieval date |
+
+`anu-variant` writes no `STEP_LOG.jsonl` or `NARRATIVE.md` of its own; the variant registry is its ledger.
+
+---
+
+## Data Repository Integration
+
+Where a variant's inputs come from a shared data repository, record the repository's **canonical source ID** on the VPR rather than a local path. Two variants of the same metric that draw on *different* repository sources — for example a current-vintage series and its historical-vintage archive counterpart — MUST both record their source IDs in their VPRs, with the rationale for the difference stated in the Data Sources section.
+
+This is what makes cross-variant comparison honest: a level divergence between two variants is only methodological if both were computed from the same source vintage. Vintage identifiers are metadata qualifiers on the computation, never part of the canonical variant ID.
 
 ---
 
@@ -432,7 +456,7 @@ A variant is accepted — i.e. may be cited, compared, or chosen as baseline —
 
 ## Anti-Patterns
 
-- **DO NOT** name variants ad hoc ("the Tonak version", "the other approach"). Every variant gets a canonical, machine-parseable ID.
+- **DO NOT** name variants ad hoc ("the second version", "the other approach"). Every variant gets a canonical, machine-parseable ID.
 - **DO NOT** leave methodological parameters only in code comments — they belong in the VPR parameter table, with a justification per parameter.
 - **DO NOT** mark more than one variant per metric as baseline, and do not leave a metric with no baseline.
 - **DO NOT** compare or splice variants computed from different data vintages without recording the vintage on each — vintage is a metadata qualifier, never part of the canonical ID.
@@ -466,7 +490,9 @@ A variant is accepted — i.e. may be cited, compared, or chosen as baseline —
 | 1.0 | 2026-02-26 | Initial release |
 | 1.1 | 2026-03-08 | Fixed legacy paths (Technical/catalogs/ -> Technical/, Technical/ShinyApp/data/ -> ANU_REPLICATOR/data/final-data/) |
 | 1.2 | 2026-03-15 | Generalized: replaced hardcoded project name with placeholder; labeled variant ID examples as project-specific; genericized file tree |
+| 1.3 | — | (version number not released — skipped) |
 | 1.4 | 2026-04-07 | Version bump for Anu Framework v6.0 compatibility (format unchanged) |
+| 2.0 | 2026-09-05 | Aligned to the Anu Framework v12.3 common template. Added **Documentation Cascade Writes** (variant registry, VPRs, comparison CSVs, vintage log) and **Data Repository Integration** (record canonical source IDs per variant; a divergence is methodological only when both variants share a source vintage). Rebuilt the integration table as an upstream-artifact table and added Anu Ingestion and Anu Ledger rows. Illustrative variant IDs and method codes are now neutral placeholders — the standard fixes the ID shape, not the method vocabulary. `part-of` raised to Anu Framework v12.3. |
 
 ---
 
@@ -476,4 +502,4 @@ A variant is accepted — i.e. may be cited, compared, or chosen as baseline —
 
 ---
 
-*Part of the Anu Framework v12.2 - Multi-Methodology Tracking Framework*
+*Part of the Anu Framework v12.3 — Multi-Methodology Tracking Framework*

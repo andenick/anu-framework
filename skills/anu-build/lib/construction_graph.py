@@ -17,7 +17,7 @@ Dependencies are read from the registry fields that actually carry them
 Nothing is inferred from names. A dependency that names an ID absent from
 the registry is reported in `unresolved_edges` rather than dropped.
 
-Stdlib only. Part of the Anu Framework v12.2 — see anu-build/SKILL.md.
+Stdlib only. Part of the Anu Framework v12.3 — see anu-build/SKILL.md.
 """
 from __future__ import annotations
 

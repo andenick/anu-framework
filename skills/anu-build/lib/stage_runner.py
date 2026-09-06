@@ -14,7 +14,7 @@ passing means the required files exist; it does not mean their contents
 are correct. Content correctness is `anu-doctor` project mode (P01-P39)
 and `anu-review`.
 
-Stdlib only. Part of the Anu Framework v12.2 — see anu-build/SKILL.md.
+Stdlib only. Part of the Anu Framework v12.3 — see anu-build/SKILL.md.
 """
 from __future__ import annotations
 

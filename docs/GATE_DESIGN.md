@@ -28,10 +28,10 @@ The framework's gates:
 
 | Gate | Implementation | Guards |
 |---|---|---|
-| Framework self-audit (D01–D19) | `tools/check_framework.py` → `skills/anu-doctor/check_framework.py` | Internal consistency of the framework itself; runs in CI on every push and PR |
-| Project self-audit (P01–P39) | `skills/anu-doctor/check_project.py` | A single data project's internal consistency |
+| Framework self-audit (D01–D22) | `tools/check_framework.py` → `skills/anu-doctor/check_framework.py` | Internal consistency of the framework itself; runs in CI on every push and PR |
+| Project self-audit (P01–P51) | `skills/anu-doctor/check_project.py` | A single data project's internal consistency |
 | Pre-publication scrub | `skills/anu-publish/audit.py`, wrapped by `tools/audit_publish.py` | Internal references leaking into a public release |
-| Package gates (P01–P15) | `skills/anu-publish/generate_publish_package.py` | The contents of a publish package |
+| Package gates (P01–P17) | `skills/anu-publish/generate_publish_package.py` | The contents of a publish package |
 | Stage acceptance gates | `skills/anu-build/lib/stage_runner.py` (`check_gate`) | Advancing from one build stage to the next |
 
 ---
@@ -191,4 +191,4 @@ of sloppiness; hiding them is.
 
 ---
 
-*Part of the Anu Framework v12.2.*
+*Part of the Anu Framework v12.3.*

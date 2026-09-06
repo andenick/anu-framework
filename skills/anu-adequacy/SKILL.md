@@ -1,26 +1,26 @@
 ---
 name: anu-adequacy
-version: "1.2"
-description: "Post-research readiness gate that validates whether data sources, series definitions, and construction logic are sufficient to proceed to ingestion. Runs after Anu Research (Stage 2)."
-when-to-use: "User wants to check if a chapter is ready for pipeline processing, or validate Knowledge Base sufficiency after research"
-search-hints: "adequacy readiness gate validate knowledge base sufficient ready post-research"
+version: "2.0"
+description: "Post-research readiness gate that validates whether data sources, series definitions, and construction logic are sufficient to proceed to ingestion. Produces an ADEQUACY_REPORT.json with six-layer scoring. Stage 2 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+when-to-use: "User wants to check if a chapter is ready for pipeline processing, or validate Knowledge Base sufficiency after research."
+search-hints: "adequacy readiness gate validate knowledge base sufficient ready post-research layer score"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 argument-hint: "[action] [chapter]"
 requires: anu-research
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Adequacy Standard v1.2
+# Anu Adequacy v2.0
 
-A pre-pipeline readiness check that validates whether the Knowledge Base, series definitions, data sources, construction logic, and validation data are sufficient to construct all series in a chapter with full traceability. Produces an `ADEQUACY_REPORT.json` artifact that gates entry to Stage 1 (Research).
+A post-research readiness check that validates whether the Knowledge Base, series definitions, data sources, construction logic, and validation data are sufficient to construct all series in a chapter with full traceability. Produces an `ADEQUACY_REPORT.json` artifact that gates entry to Stage 3 (Ingestion).
 
 ---
 
 ## Stage Position
 
-**Stage 2 — ADEQUACY** in the canonical stage sequence maintained by `anu-build`: it runs after Stage 1 (Research) and gates entry to Stage 3 (Ingestion).
+**Stage 2 — ADEQUACY GATE** in the canonical stage sequence maintained by `anu-build`: it runs after Stage 1 (Research) and gates entry to Stage 3 (Ingestion).
 
-> **Legacy numbering note.** Sections further down this file (When to Use, Anu Framework Context, Integration with Anu Framework) were written before the framework-wide stage renumbering and still label this skill "Pipeline Stage 0 / before Research", with the state key `stage_0_adequacy`. Those labels are preserved verbatim because the state key they name is still what projects write. The canonical stage number is the one above.
+> **Legacy state-key note.** Projects scaffolded before the framework-wide stage renumbering wrote the pipeline-state key `stage_0_adequacy` and described this skill as running *before* Research. The canonical key is `stage_2_adequacy` and the canonical position is post-research; tooling that walks an older project tree should accept either key rather than treating the older one as absent.
 
 ---
 
@@ -39,25 +39,27 @@ Without this check, agents discover missing information mid-pipeline, producing 
 
 ## When to Use
 
-Run Anu Adequacy **before** Anu Research (Pipeline Stage 0):
+Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (Stage 3):
 
+- When a chapter's research JSONs are written and the chapter is a candidate for ingestion
 - When starting a new chapter in an existing project
 - When starting a new data construction project
 - When significant new KB material has been added
-- When reviewing whether a project is ready for pipeline execution
+- When reviewing whether a project is ready for the rest of the pipeline
 - As a periodic health check during long-running construction projects
 
 ---
 
 ## Prerequisites
 
-1. **Knowledge Base exists**: Some form of KB (Knowledge Base extractions, page-level text, appendix files) is available
-2. **Chapter scope identified**: The chapter number, expected series list, and associated figures are known (from a Chapter Investigation or similar scoping document)
-3. **Project structure initialized**: The framework-standard directory structure exists (Inputs/, Technical/)
+1. **Research complete**: Stage 1 research JSONs exist for the chapter's series — adequacy without research is an incomplete assessment
+2. **Knowledge Base exists**: Some form of KB (Knowledge Base extractions, page-level text, appendix files) is available
+3. **Chapter scope identified**: The chapter number, expected series list, and associated figures are known (from a Chapter Investigation or similar scoping document)
+4. **Project structure initialized**: The framework-standard directory structure exists (Inputs/, Technical/)
 
 ---
 
-## Five Adequacy Layers
+## Six Adequacy Layers
 
 ### Layer 1: Source Text Completeness
 
@@ -89,7 +91,7 @@ Run Anu Adequacy **before** Anu Research (Pipeline Stage 0):
 
 **How to assess**: Read `series_registry.json` (if it exists) or the chapter investigation document. Count expected vs. registered series. Verify each has subseries definitions and construction metadata.
 
-**Note**: If the project has not yet created `series_registry.json`, score based on whether the chapter investigation or scoping document defines all expected series. The registry will be created during Ingestion (Stage 2).
+**Note**: If the project has not yet created `series_registry.json`, score based on whether the chapter investigation or scoping document defines all expected series. The registry is created downstream, during Ingestion (Stage 3).
 
 **Layer score**: Binary checks — each either passes (100%) or fails (0%). Average across all checks.
 
@@ -286,23 +288,29 @@ When gaps are found, the adequacy report includes a `remediation_checklist`:
 
 ---
 
-## Anu Framework Context
-
-- **Pipeline Stage**: 0 (ADEQUACY — pre-pipeline gate)
-- **Upstream**: KB exists (Knowledge Base extractions, data imports)
-- **Downstream**: Stage 1 Research (gated), all subsequent stages
-- **Adequacy Relevance**: IS the adequacy check — produces the ADEQUACY_REPORT.json that flows through all stages
-- **Key Handoff**: ADEQUACY_REPORT.json consumed by Research (adequacy_refs), Review (D0), Pipeline (stage_0_adequacy)
-
 ## Integration with Anu Framework
 
-### As Pipeline Stage 0
+| Skill | Relationship | Artifact flow |
+|-------|-------------|---------------|
+| **Anu Research** (Stage 1) | Upstream — research must exist before the adequacy check | `S###_research.json` → adequacy assessment inputs |
+| **Anu Ingestion** (Stage 3) | Downstream — gated by the adequacy rating | `ADEQUACY_REPORT.json` → ingestion prerequisite check |
+| **Anu Review** | Scorer — D0 unweighted gate check | `ADEQUACY_REPORT.json` → D0 reports the score; it does not affect the 12-dimension weighted score |
+| **Anu Build** | Orchestrator — Adequacy is Stage 2 | Stage gate checked; `PIPELINE_STATE.json` updated |
+| **Anu Research** (`adequacy_refs`) | Cross-check — review verifies that research used the sources adequacy identified | `ADEQUACY_REPORT.json` layers → research `adequacy_refs` field |
 
-Anu Adequacy runs as Stage 0 before Research. The pipeline state tracks it:
+### Pipeline Context
+
+- **Pipeline Stage**: 2 (ADEQUACY GATE)
+- **Upstream**: Stage 1 Research
+- **Downstream**: Stage 3 Ingestion (gated), all subsequent stages
+- **Adequacy Relevance**: IS the adequacy check — produces the `ADEQUACY_REPORT.json` that flows through all later stages
+- **Key Handoff**: `ADEQUACY_REPORT.json` consumed by Ingestion (prerequisite gate), Review (D0), and the pipeline state (`stage_2_adequacy`)
+
+### As a pipeline-state block
 
 ```json
 {
-  "stage_0_adequacy": {
+  "stage_2_adequacy": {
     "status": "complete",
     "completed_date": "2026-03-22",
     "adequacy_score": 92,
@@ -312,19 +320,12 @@ Anu Adequacy runs as Stage 0 before Research. The pipeline state tracks it:
 }
 ```
 
-### As Anu Research Prerequisite
+### As the Ingestion prerequisite
 
-Anu Research (v1.3+) checks for the adequacy report before starting:
-- If ADEQUATE or better: proceed with research
-- If INSUFFICIENT: warn agent, suggest remediation
-- If BLOCKED: refuse to start research
-
-### As Anu Review D0
-
-Anu Review (v3.7+) includes D0 as an unweighted gate check:
-- Reports whether adequacy was checked and the score
-- Does not affect the 12-dimension weighted score
-- Provides context for understanding dimension scores
+Anu Ingestion checks for the adequacy report before starting:
+- If ADEQUATE or better: proceed with ingestion
+- If INSUFFICIENT: warn the agent, suggest remediation first
+- If BLOCKED: refuse to start ingestion
 
 ---
 
@@ -332,10 +333,21 @@ Anu Review (v3.7+) includes D0 as an unweighted gate check:
 
 | Command | Description |
 |---------|-------------|
-| `/anu-adequacy check [chapter]` | Run full adequacy assessment for a chapter |
-| `/anu-adequacy layer [N] [chapter]` | Run a single layer check (1-5) |
+| `/anu-adequacy check [chapter]` | Run the full six-layer adequacy assessment for a chapter |
+| `/anu-adequacy layer [N] [chapter]` | Run a single layer check (1-6) |
 | `/anu-adequacy remediate [chapter]` | Generate remediation checklist from existing report |
-| `/anu-adequacy status [chapter]` | Show current adequacy status |
+| `/anu-adequacy status [chapter]` | Show current adequacy status and score |
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade file | Trigger | Content written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (check, layer, remediate) | `{action, chapter, timestamp, overall_score, rating, layer_scores}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of assessment results, gaps found, and remediation needed |
+| `ANU_LEDGER.json` | Stage 2 completion for a chapter | Patch: `adequacy_coverage` updated; the chapter is marked as assessed |
+| `PIPELINE_STATE.json` | Assessment completion | `stage_2_adequacy` block updated with score, rating, and artifact path |
 
 ---
 
@@ -344,9 +356,9 @@ Anu Review (v3.7+) includes D0 as an unweighted gate check:
 | Aspect | Detail |
 |--------|--------|
 | **Creates** | `Technical/docs/chapters/CH{N}_ADEQUACY_REPORT.json` |
-| **Expects** | KB directory, chapter investigation or series list |
-| **Must Update** | `PIPELINE_STATE.json` stage_0_adequacy on completion |
-| **Gates** | Stage 1 (Research) requires ADEQUATE or higher |
+| **Expects** | Research JSONs for the chapter's series, KB directory, chapter investigation or series list |
+| **Must Update** | `PIPELINE_STATE.json` `stage_2_adequacy` on completion |
+| **Gates** | Stage 3 (Ingestion) requires ADEQUATE or higher |
 
 ---
 
@@ -356,6 +368,7 @@ Every input below is one this SKILL.md's layer checks already read. Nothing is r
 
 | Input | Where it is read from | Used by |
 |-------|----------------------|---------|
+| Research JSONs for the chapter's series | `Technical/research/S###_research.json` (Stage 1 output) | All layers — adequacy is a post-research gate |
 | Knowledge Base page extractions | `Technical/Knowledge_Base/text/page_NNN_*.md` | Layer 1 |
 | Knowledge Base tables + equations | `Technical/Knowledge_Base/tables/`, `Technical/Knowledge_Base/equations/` | Layer 1, Layer 6 |
 | Chapter scope (page range, expected series, figures) | Chapter investigation or equivalent scoping document | Layers 1, 2, 5 |
@@ -376,7 +389,8 @@ Every input below is one this SKILL.md's layer checks already read. Nothing is r
 |--------|----------|-------------|
 | `CH{N}_ADEQUACY_REPORT.json` | `Technical/docs/chapters/` | The layer-by-layer assessment: per-layer scores, per-check counts, gaps, `overall_score`, `overall_adequacy`, `blocking_gaps`, `non_blocking_gaps`, `recommendation` |
 | `remediation_checklist` | Inside the same report | Populated from the Remediation Guidance table when gaps are found; also what `/anu-adequacy remediate` re-derives |
-| `stage_0_adequacy` block | `PIPELINE_STATE.json` | Status, completion date, score, rating, and the path to the report — written on completion per the Documentation Contract |
+| `stage_2_adequacy` block | `PIPELINE_STATE.json` | Status, completion date, score, rating, and the path to the report — written on completion per the Documentation Contract |
+| Cascade entries | `STEP_LOG.jsonl`, `NARRATIVE.md`, `ANU_LEDGER.json` | Per-action log line, human-readable summary, and the `adequacy_coverage` ledger patch — see Documentation Cascade Writes |
 
 This skill writes no data files, no code, and no series artifacts. Its only product is the assessment and the pipeline-state update it triggers.
 
@@ -399,7 +413,7 @@ Three overrides sit on top of the weighted average:
 2. **Any layer below 70 → capped at INSUFFICIENT**, regardless of the weighted average.
 3. **Layer 6 is binary.** If any series would require synthetic data, the outcome is BLOCKED and real data must be acquired before proceeding — there is no partial credit.
 
-Downstream consumers enforce the verdict: Anu Research proceeds on ADEQUATE or better, warns on INSUFFICIENT, and refuses to start on BLOCKED. Anu Review reads the report as its unweighted D0 gate check.
+Downstream consumers enforce the verdict: Anu Ingestion proceeds on ADEQUATE or better, warns on INSUFFICIENT, and refuses to start on BLOCKED. Anu Review reads the report as its unweighted D0 gate check.
 
 ---
 
@@ -408,27 +422,48 @@ Downstream consumers enforce the verdict: Anu Research proceeds on ADEQUATE or b
 | Anti-pattern | Why it's wrong | Do this instead |
 |---|---|---|
 | Averaging past a failing layer | A weighted mean can hide a layer at 40 | Apply the layer floors: <60 is BLOCKED, <70 caps at INSUFFICIENT |
-| Proceeding to Research on a BLOCKED report | The gate exists precisely to stop this | Remediate first; Anu Research refuses to start on BLOCKED |
+| Proceeding to Ingestion on a BLOCKED report | The gate exists precisely to stop this | Remediate first; Anu Ingestion refuses to start on BLOCKED |
+| Skipping individual layers to lift the overall score | The gate rule catches it: any layer below 60 forces BLOCKED regardless of the average | Score every layer, including the ones you expect to fail |
+| Assessing adequacy with no research JSONs | Stage 2 consumes Stage 1 output; adequacy without research is an incomplete assessment | Run Anu Research first, then gate the chapter |
+| Running adequacy on a chapter with no KB material at all | There is nothing to assess; the answer is trivially BLOCKED | Acquire or extract source material first |
+| Treating INSUFFICIENT as ADEQUATE because the score is "close" | The threshold is 80; below it, remediation is required regardless of proximity | Remediate, then re-score |
+| Leaving `remediation_checklist` empty on an INSUFFICIENT report | The next agent has no actionable step to take | Populate it from the Remediation Guidance table |
 | Planning to fill a gap with synthetic or estimated values | Layer 6 exists to catch this before it enters the pipeline | Give every gap an acquisition plan (API, digitize, request) |
 | Scoring a layer from impression rather than evidence | Every layer specifies a concrete "How to assess" procedure | Glob the KB, read the registry, check `Inputs/` — then score |
 | Treating a missing `series_registry.json` as an automatic Layer 2 zero | The registry is created at Ingestion, downstream of this gate | Score Layer 2 from the chapter investigation or scoping document, per the Layer 2 note |
 | Treating missing decompositions as an automatic Layer 4 zero | Decompositions are also written downstream | Ask the Layer 4 question: could an agent write the decomposition from what exists today? |
-| Writing the report and stopping | The gate is only observable to the pipeline through state | Update `PIPELINE_STATE.json` `stage_0_adequacy` on completion |
+| Writing the report and stopping | The gate is only observable to the pipeline through state | Update `PIPELINE_STATE.json` `stage_2_adequacy` on completion |
+| Ignoring Layer 6 because the other five pass | Layer 6 is binary; a single BLOCKED layer overrides the whole assessment | Score Layer 6 first and treat a synthetic-data plan as fatal |
+
+---
+
+## Data Repository Integration
+
+Adequacy scoring treats **availability in a managed data repository** as a positive signal for Layer 3 (Data Source Availability). Where a project consumes sources through a shared, versioned data repository rather than scraping APIs project-locally, score each cited source as follows:
+
+| Signal | Score contribution |
+|--------|--------------------|
+| The source resolves in the repository's authoritative inventory and has ingested data | **+1** |
+| The repository knows the source but it is configured-only / has no ingested data yet | **0** |
+| The source is cited but exists nowhere in the repository and has no acquisition plan | **−1** |
+
+The point of the signal is to reward projects that either consume from a shared repository or propose a new repository source, rather than building a one-off private fetch path per project. A project with no data repository scores Layer 3 from `Inputs/` and the documented API sources alone — the absence of a repository is not itself a deduction.
 
 ---
 
 ## Version History
 
-- **v1.0** (March 2026) - Initial release. 5-layer assessment framework. Learned from predecessor-project and reference-implementation gap analysis.
-- **v1.1** (March 2026) - Added Anu Framework Context section; integrated with full suite awareness
-- **v1.2** (April 2026) - Version bump for Anu Framework v11.0 alignment; noted validation phase integration
+- **v1.0** (March 2026) — Initial release. Five-layer assessment framework. Learned from predecessor-project and reference-implementation gap analysis.
+- **v1.1** (March 2026) — Added Anu Framework Context section; integrated with full suite awareness.
+- **v1.2** (April 2026) — Version bump for Anu Framework v11.0 alignment; noted validation phase integration.
+- **v2.0** (2026-09-05) — Rewritten to the framework common template. Confirmed as **Stage 2 — ADEQUACY GATE**: a post-research gate that runs after Stage 1 (Research) and gates Stage 3 (Ingestion), replacing the old pre-Research framing throughout (When to Use, Prerequisites, Integration, Pipeline Context). Pipeline-state key renumbered `stage_0_adequacy` → `stage_2_adequacy`, with a legacy-key note for older projects. Section heading corrected to **Six** Adequacy Layers (Layer 6 Data Authenticity was already specified). Added Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER + PIPELINE_STATE), a Data Repository Integration section, research JSONs as a first-class input, and six further anti-patterns. All substantive content preserved, including the six layers, scoring weights, thresholds and remediation guidance.
 
 ---
 
-## Canonical references
+## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
 
 ---
 
-*Part of the Anu Framework v12.2 - Pre-Pipeline Readiness Gate*
+*Part of the Anu Framework v12.3 — Post-Research Readiness Gate*

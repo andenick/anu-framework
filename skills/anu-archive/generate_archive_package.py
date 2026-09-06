@@ -13,7 +13,7 @@ Usage:
 
 Output: {project}/Outputs/{ProjectName}_Archive_v{VERSION}/  (+ .zip)
 
-Part of the Anu Framework v12.2 — see anu-archive/SKILL.md.
+Part of the Anu Framework v12.3 — see anu-archive/SKILL.md.
 """
 from __future__ import annotations
 

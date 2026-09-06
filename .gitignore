@@ -9,6 +9,9 @@ __pycache__/
 # Audit/Doctor outputs
 FRAMEWORK_AUDIT.json
 PROJECT_AUDIT.json
+D20_ESTATE_REPORT.csv
+ANU_DOCTOR_CERTIFICATION.json
+SERIES_CORRESPONDENCE_MATRIX.json
 tools/_check_framework_shim.py
 
 # Private scrub deny-list overlay for anu-publish/audit.py.

@@ -6,7 +6,8 @@ Framework itself (skill versions, requires-graph, cross-references),
 `check_project.py` audits an individual Anu Framework project for internal
 consistency.
 
-The 38 P##-checks (P01-P39; P11 is a skipped number) — severity in parens:
+The P##-checks (P01-P51 + P06b/P09b/P29b/P32b/P40b; P11 is a skipped number) —
+severity in parens:
 
   P01 (FAIL)  Every registry entry has a docs/series/<sid>_DPR.md
   P02 (FAIL)  Every L01_<sid>_*.py has a matching P02 and V03 (or the series
@@ -32,15 +33,20 @@ The 38 P##-checks (P01-P39; P11 is a skipped number) — severity in parens:
   P21 (FAIL)  Every series entry has minimum required fields
   P22 (WARN)  Subseries IDs follow naming conventions
   P23 (WARN)  Series-to-downstream artifact correspondence matrix
-  P24 (WARN)  ANU_LEDGER.generated is fresh relative to STEP_LOG and PIPELINE_STATE
+  P24 (FAIL)  ANU_LEDGER.generated_at is fresh vs STEP_LOG, registry.last_updated,
+              PIPELINE_STATE, and newest chopped CSV mtime (stale => FAIL)
   P25 (FAIL)  ANU_LEDGER.series_inventory size matches registry series count
   P26 (FAIL)  Stage transitions in PIPELINE_STATE are backed by STEP_LOG entries
   P27 (FAIL)  framework_audit.anu_doctor_status != "not_run" when any stage > 0 is complete
-  P28 (WARN)  Decision documents follow NNNN_*.md numbering and approval-timestamp convention
+  P28 (WARN)  Decision documents follow [PREFIX-]NNNN_*.md numbering (TD.5 namespaced ids +
+              bare-integer; DECISION_NAMESPACE.md skipped) and approval-timestamp convention
   P29 (WARN)  Registry year_range matches chopped CSV min/max year per series
   P30 (WARN)  Registry top-level by_status/by_content_type rollups match per-series data
   P31 (WARN)  DPR markdown Status line matches registry series[sid].status
   P32 (FAIL)  V03 hardcoded reference values match registry validation.reference_values
+  P32b(FAIL/WARN) reference_values key-space matches the axis: time_series/derived MUST
+              be year-keyed (else FAIL); theoretical/cross_sectional point-index keys
+              WARN unless acknowledged (year_column_is_index / derived_statistics)
   P33 (WARN)  Inputs/ contains no nested .git directories
   P34 (WARN)  Top-level figures are referenced by at least one series
   P35 (WARN)  PROJECT_INDEX.md exists at project root
@@ -51,46 +57,157 @@ The 38 P##-checks (P01-P39; P11 is a skipped number) — severity in parens:
               PROVENANCE (strict — re-hashes every file; slow on large checkouts)
   P39 (WARN)  No code hardcodes absolute paths into the canonical data store
               (reads go through Inputs/<data-repository>/ checkouts instead)
+  P40 (WARN)  Round-trip census over ALL publish:true series: flag any whose V03 reads a
+              data file its L01 also reads (loader-shared benchmark) with no independent
+              anchor (registry independent_anchors/plausibility_rules or inline V03
+              ANCHORS=/TRUTH=). See ANU_VALIDATION_ANCHORS_PATTERN.md
+  P40b(FAIL/WARN) Anchor independence by expected-red: every published series with a
+              V03 validator must carry an expected-red case (registry
+              validation.expected_red, tests/expected_red_<sid>.py, or a
+              mutation_check.py matrix covering the series) AND that case must
+              actually go red. A declared case that is executed and whose validator
+              still PASSes on shuffled / negated / scaled input => FAIL "vacuous
+              validator"; no declaration => WARN (migration tier); a declaration
+              that cannot be executed (input not redirectable / not a CSV / timeout)
+              => WARN. A documented independent_anchor_census.status ==
+              "no_printed_anchor_available" downgrades a missing declaration to NOTE
+  P41 (FAIL)  Registry status is earned: VALIDATION_REPORT verdict (PASS_DATA_UNAVAILABLE
+              / book-period-empty) must be consistent with registry status (and the
+              interim validation_class field when present)
+  P42 (FAIL)  predecessor_ids <-> MIGRATION crosswalks are bijective (catches a
+              swapped predecessor link); every crosswalk target id exists in the
+              registry. The target column is named by CROSSWALK_TARGET_COLUMNS
+              (default `target_id` / `new_series_id` / `successor_id`,
+              overridable with $ANU_CROSSWALK_TARGET_COLUMNS)
+  P43 (WARN/FAIL) VALIDATION_REPORT.json not older than any chopped CSV (WARN); older than
+              30 days with newer chopped => FAIL
+  P45 (FAIL/WARN) Path literals in code resolve: a literal naming an archived or
+              renamed project root (the list is per-installation and EMPTY by
+              default — pass `--archived-roots a,b,c`) is a dead-predecessor path
+              => FAIL; an absolute or workspace-rooted literal on a data/validator
+              path that does not exist on disk => WARN
+  P46 (FAIL/WARN) No silently-swallowed exceptions: an `except` handler whose body is
+              only pass / continue / bare-or-None return / print-or-log calls =>
+              FAIL on a data or validator path (and always for a bare `except:`),
+              WARN elsewhere
+  P47 (FAIL/WARN) UTF-8-safe writers: json.dump(s) without ensure_ascii=False,
+              open(..., "w"/"a") without encoding=, Path.write_text() without
+              encoding= => FAIL when the target is a registry / manifest /
+              data_dictionary / ledger / PIPELINE_STATE / DIVERGENCE_REGISTER /
+              SUBSERIES_METADATA artifact, WARN otherwise
+  P49 (FAIL)  No credential VALUES anywhere in the project tree (provider-specific
+              key regexes + generic `key/secret/token/password =` assignments).
+              Values are NEVER printed — only path:line and the first 4 characters
+  P06b(FAIL/WARN) Estate status taxonomy: every status is an anu-ingestion v5.4
+              taxonomy value on EVERY registry dialect. Absent status on a
+              publish:true series => FAIL; a string outside the taxonomy with no
+              known migration => FAIL; a legacy string P06 still accepts
+              (`validated:<scope>`, `book_period_partial_<digits>`,
+              `pending_<dep>`) => WARN naming the canonical replacement
+  P29b(FAIL/WARN) Coverage, all dialects: every declared coverage window
+              (year_range, coverage{start,end}, coverage{first_observation,
+              last_real_observation}, observation_start/end, book_period,
+              extension_period, per-subseries period) is backed by the shipped
+              data. Declared bound outside the data by more than one declared
+              period => FAIL; data not locatable => WARN (never a silent PASS)
+  P44 (FAIL/WARN) Units vs source: `units` present and non-empty (mixed_* banned);
+              the shipped values' magnitude lies inside the declared unit class
+              (per_1000 / percent / ratio / index / billions_ / millions_ /
+              basis_points); a recorded SOURCE unit that disagrees with `units`
+              => FAIL. Unverifiable magnitude => WARN
+  P09b(FAIL/WARN) Data authenticity: a producer script drawing random values
+              under an external-agency `source` => FAIL (unless tombstoned
+              `synthetic_illustration: true` + `publish: false`); >= 10 shipped
+              observations all identical or all zero => WARN; a shipped maximum
+              >100x the registry's own declared reference maximum => FAIL
+  P48 (FAIL/WARN) Index claims are true: `N series`, `N/N certified|validated|
+              passing`, `0 FAIL`, `N FAIL`, `N published` claims in README /
+              PROJECT_INDEX / CURRENT_STATUS compared to the registry and the
+              doctor's own certification block (exact, no tolerance). History/
+              changelog/timeline/archive sections and fenced code are skipped; a
+              line carrying a REVIEW-CORRECTION annotation => WARN, never FAIL;
+              a certification claim with no doctor version + ISO date on or just
+              above the line => WARN
+  P50 (FAIL/WARN) Rights carried into the export: an exported series whose
+              registry entry (or a source/citation/study block it references)
+              carries licence / rights / redistribution / personal-communication
+              / Crown / non-commercial / CC-BY / restricted text MUST carry a
+              non-empty per-series rights value in BOTH the export manifest and
+              the data dictionary => else FAIL; `redistribution: no` /
+              `not cleared` / `USER GATE` shipped anyway => FAIL "withhold";
+              rights text with no registry-level rights field => WARN;
+              no export at all => WARN
+  P51 (FAIL/WARN) Export parity: (a) exported series id set == registry
+              publish:true set, both directions; (b) every `counts.*` integer in
+              the manifests / shipped registry copy recomputed from the shipped
+              files; (c) the shipped registry copy carries no publish:false
+              entry that is not a `data_unavailable` tombstone.
+              No export at all => WARN (never a silent PASS)
 
 P37/P38 need a data-repository loader module exposing validate_checkout() plus
 exception classes named *CheckoutError / *SchemaError / *DriftError; point
 $ANU_DATA_REPOSITORY_LOADER at it, or place it at
-<Inputs/data-repository>/PACKAGES/python/loader.py. Without
-one the two checks WARN-skip rather than silently passing. The checkout
-directory name defaults to "data-repository" and is overridable with
-$ANU_DATA_REPOSITORY_DIR.
+<Inputs/data-repository>/PACKAGES/python/loader.py. Without one the two checks
+WARN-skip rather than silently passing. The checkout directory name defaults to
+"data-repository" and is overridable with $ANU_DATA_REPOSITORY_DIR.
 
 Usage:
   python check_project.py                 # audit cwd
   python check_project.py --project PATH  # audit a different project
   python check_project.py --check P01,P02 # run a subset of checks
   python check_project.py --strict        # fail on WARN-severity hits too
-  python check_project.py --emit-matrix   # also write SERIES_CORRESPONDENCE_MATRIX.json
-                                          # (off by default: the audit is read-only)
+  python check_project.py --write-matrix  # ALSO write SERIES_CORRESPONDENCE_MATRIX.json (P23)
+                                          # (`--emit-matrix` is a retained alias)
+  python check_project.py --stamp         # ALSO stamp a certification block into the project
+  python check_project.py --archived-roots OLD1,OLD2
+                                          # P45: project roots that have been archived
+                                          # or renamed; empty by default
 
-Part of the Anu Framework v12.2 — see anu-doctor/SKILL.md.
+Exit codes:
+  0  clean (no FAIL; no WARN under --strict)
+  1  at least one FAIL (or a WARN under --strict)
+  2  series_registry.json not found
+  3  UNSUPPORTED-LAYOUT — the registry's `series` block is a shape the doctor
+     cannot normalize (v2.8 registry-shape gate; never a traceback)
 
-Derived from the reference-replication build, where 10+ ad-hoc consistency cross-checks
-were done by hand. This skill formalizes them.
+Part of the Anu Framework v12.3 — see anu-doctor/SKILL.md.
+
+Derived from a reference-replication build, where 10+ ad-hoc consistency
+cross-checks were done by hand. This skill formalizes them.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import json
 import os
+import random
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-# Set by --emit-matrix. The audit is read-only unless explicitly asked to write.
-EMIT_MATRIX = False
+
+# Doctor implementation version (project mode). Bumped for the v12.3 F6
+# anchor-independence work (P40b) on top of the F5 publish & claim work
+# (P48/P50/P51), the F4 registry-truth work (P06b/P29b/P44/P09b), the F3 static
+# hygiene work (P45/P46/P47/P49) and the F2 robustness work (registry-shape
+# gate, opt-in matrix write, opt-in stamp).
+DOCTOR_VERSION = "2.12"
+
+# Opt-in side-effect switches (default OFF — the doctor is read-only unless asked).
+# `run()` / the anu/ wrapper set these from the CLI flags before dispatching checks.
+WRITE_MATRIX: bool = False
 
 
 # Standardized status enum (anu-ingestion v4.1).
 # Pattern allows "validated:<scope>" and "pending:<dep>" and "partial:<reason>".
 VALID_STATUS_RE = re.compile(
     r"^(data_unavailable|data_available|loaded|"
+    r"retired(:[a-z_0-9]+)?|"          # anu-ingestion v5.4 (RED FW1 2026-08-15): terminal retired, optional reason suffix
     r"validated(:[a-z_0-9]+)?|"
     r"pending:[a-z_0-9]+|"
     r"partial:[a-z_0-9]+|"
@@ -100,6 +217,8 @@ VALID_STATUS_RE = re.compile(
     r"pending_[a-z_]+|"                # legacy
     r"benchmark_only_matrix_derived|"  # legacy
     r"study_complete|"
+    r"theoretical_validated|"          # anu-ingestion v5.3 (TD.4)
+    r"extension_only_validated|"       # anu-ingestion v5.3 (TD.4)
     r"extension_methodology_documented"
     r")$"
 )
@@ -123,6 +242,242 @@ def load_registry(project: Path) -> dict | None:
     if not p.exists():
         return None
     return json.loads(p.read_text(encoding="utf-8"))
+
+
+# ==================== Registry-shape gate (v2.8) ====================
+# Anu registries in the wild come in three dialects:
+#   A) `series` is an OBJECT keyed by series id      (the canonical shape)
+#   B) `series` is an ARRAY of entry objects, each carrying its own id key
+#      (`series_id` / `id` / `sid`; a few study registries key only on `name`)
+#   C) anything else — unsupported
+# Before v2.8 every check assumed dialect A and dialect B produced a raw
+# AttributeError traceback ("'list' object has no attribute 'keys'"). The gate
+# below normalizes B into A once, up front, and turns C into a single
+# UNSUPPORTED-LAYOUT line + exit code 3 instead of a traceback.
+
+class UnsupportedRegistryLayout(Exception):
+    """The registry's `series` block cannot be normalized to the canonical shape."""
+
+
+# Tried in order. `name` is an extended fallback (beyond series_id/id/sid) for
+# study registries whose entries are keyed only by a column/variable name
+# (e.g. a study registry keyed on the source table's column names) —
+# without it those registries are unauditable.
+_SERIES_ID_KEYS = ("series_id", "id", "sid", "name")
+
+# Id keys tried when normalizing a nested list-of-objects block (subseries, ...).
+_NESTED_ID_KEYS = ("subseries_id", "series_id", "id", "sid", "column_id",
+                   "column", "key", "name")
+
+
+def _entry_id(entry: dict, keys: tuple[str, ...] = _SERIES_ID_KEYS) -> str | None:
+    """First non-empty id-ish value on an entry, as a string; None if there is none."""
+    for k in keys:
+        v = entry.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+        if isinstance(v, int) and not isinstance(v, bool):
+            return str(v)
+    return None
+
+
+def _list_of_objects_to_dict(items: list, keys: tuple[str, ...] = _NESTED_ID_KEYS):
+    """Key a list of objects by their id field. None if any entry cannot be keyed."""
+    out: dict = {}
+    for it in items:
+        if not isinstance(it, dict):
+            return None
+        k = _entry_id(it, keys)
+        if k is None:
+            return None
+        out.setdefault(k, it)
+    return out
+
+
+def _normalize_entry_fields(sid: str, entry: dict, notes: list[str]) -> None:
+    """Coerce per-series blocks the checks index into (`.get`/`.items()`) to dicts.
+
+    A list block is keyed by its entries' id fields when possible; anything else
+    is preserved under `_<field>_raw` and replaced with {} so the dependent check
+    degrades to a skip instead of crashing. Every coercion is recorded in `notes`.
+    `None` is left alone — the checks already treat it as "absent".
+    """
+    for field in ("subseries", "validation", "extension", "artifacts"):
+        if field not in entry:
+            continue
+        val = entry[field]
+        if isinstance(val, dict) or val is None:
+            continue
+        conv = _list_of_objects_to_dict(val) if isinstance(val, list) else None
+        if conv is not None:
+            entry[field] = conv
+            notes.append(f"series[{sid}].{field}: list layout normalized to "
+                         f"{len(conv)} keyed entries")
+        else:
+            entry[f"_{field}_raw"] = val
+            entry[field] = {}
+            notes.append(f"series[{sid}].{field}: {type(val).__name__} where an object "
+                         f"was expected — field skipped (preserved as _{field}_raw)")
+    figs = entry.get("figures")
+    if figs is not None and not isinstance(figs, list):
+        entry["figures"] = sorted(figs.keys()) if isinstance(figs, dict) else []
+        notes.append(f"series[{sid}].figures: {type(figs).__name__} where a list was "
+                     f"expected — coerced")
+
+
+def _normalize_top_level(reg: dict, notes: list[str]) -> None:
+    """Coerce top-level registry blocks the checks index into to safe shapes."""
+    figs = reg.get("figures")
+    if figs is not None and not isinstance(figs, dict):
+        conv = None
+        if isinstance(figs, list):
+            if all(isinstance(x, str) for x in figs):
+                conv = {x: {} for x in figs}
+            else:
+                conv = _list_of_objects_to_dict(figs, ("figure_id", "id", "name"))
+        reg["figures"] = conv if conv is not None else {}
+        notes.append(f"figures: {type(figs).__name__} where an object was expected — "
+                     f"{'normalized' if conv is not None else 'skipped'}")
+
+    scheme = reg.get("prefix_scheme")
+    if scheme is not None and not isinstance(scheme, dict):
+        if isinstance(scheme, list):
+            reg["prefix_scheme"] = {str(i): v for i, v in enumerate(scheme)}
+            notes.append("prefix_scheme: list layout normalized to a keyed object")
+        else:
+            reg["prefix_scheme"] = {}
+            notes.append(f"prefix_scheme: {type(scheme).__name__} where an object was "
+                         f"expected — field skipped")
+
+    for field in ("by_status", "by_content_type"):
+        val = reg.get(field)
+        if val is not None and not isinstance(val, dict):
+            reg[field] = {}
+            notes.append(f"{field}: {type(val).__name__} where an object was expected — "
+                         f"rollup comparison skipped")
+
+    cf = reg.get("chopped_format")
+    if cf is not None and not isinstance(cf, str):
+        reg["chopped_format"] = "wide"
+        notes.append(f"chopped_format: {type(cf).__name__} where a string was expected — "
+                     f"defaulted to 'wide'")
+
+
+def normalize_registry(reg: dict) -> dict:
+    """Normalize a registry to the canonical `series`-is-an-object shape.
+
+    Returns the (mutated) registry, annotated with:
+      ``_series_layout``  "dict" | "list"
+      ``_series_list``    the original list, when the input used dialect B
+      ``_shape_notes``    human-readable notes for every coercion performed
+
+    Raises ``UnsupportedRegistryLayout`` (never a bare AttributeError) when the
+    `series` block is absent, is neither an object nor an array, or is an array
+    whose entries carry no id key. Callers turn that into a single
+    ``UNSUPPORTED-LAYOUT: <reason>`` line and exit code 3.
+    """
+    if not isinstance(reg, dict):
+        raise UnsupportedRegistryLayout(
+            f"registry root is {type(reg).__name__}, expected a JSON object")
+
+    notes: list[str] = []
+    series = reg.get("series")
+
+    if isinstance(series, dict):
+        reg["_series_layout"] = "dict"
+    elif isinstance(series, list):
+        converted: dict = {}
+        for i, entry in enumerate(series):
+            if not isinstance(entry, dict):
+                raise UnsupportedRegistryLayout(
+                    f"registry 'series' is an array whose entry #{i} is a "
+                    f"{type(entry).__name__}, not an object with a series_id/id/sid key")
+            key = _entry_id(entry)
+            if key is None:
+                raise UnsupportedRegistryLayout(
+                    f"registry 'series' is an array whose entry #{i} has no "
+                    f"series_id/id/sid/name key (keys present: {sorted(entry)[:6]})")
+            if key in converted:
+                n = 2
+                while f"{key}#{n}" in converted:
+                    n += 1
+                notes.append(f"series: duplicate id {key!r} in array layout — "
+                             f"second occurrence kept as {key}#{n}")
+                key = f"{key}#{n}"
+            converted[key] = entry
+        reg["_series_list"] = series
+        reg["_series_layout"] = "list"
+        reg["series"] = converted
+    elif series is None:
+        raise UnsupportedRegistryLayout(
+            "registry has no 'series' block (expected an object or an array)")
+    else:
+        raise UnsupportedRegistryLayout(
+            f"registry 'series' is {type(series).__name__}, "
+            f"expected an object or an array")
+
+    for sid, entry in list(reg["series"].items()):
+        if not isinstance(entry, dict):
+            notes.append(f"series[{sid}]: entry is {type(entry).__name__}, not an "
+                         f"object — treated as an empty entry")
+            reg["series"][sid] = {}
+            continue
+        _normalize_entry_fields(sid, entry, notes)
+
+    _normalize_top_level(reg, notes)
+    reg["_shape_notes"] = notes
+    return reg
+
+
+def run_check(key: str, project: Path, reg: dict, res: Result) -> None:
+    """Dispatch one check, converting an unexpected shape crash into a WARN skip.
+
+    The registry-shape gate normalizes the blocks the checks are known to index
+    into; this is the residual safety net so an unforeseen dialect degrades to
+    "check skipped" (with the exception named) rather than aborting the run —
+    the doctor must always be able to print its Summary line.
+    """
+    try:
+        CHECKS[key](project, reg, res)
+    except Exception as e:  # noqa: BLE001 — deliberate catch-all safety net
+        res.add(key, "WARN", False,
+                f"check skipped — unsupported registry/artifact shape: "
+                f"{type(e).__name__}: {str(e)[:160]}", [])
+
+
+def write_certification(project: Path, checks_run: list[str],
+                        failures: int, warnings: int) -> Path:
+    """Write the anu-doctor certification stamp (opt-in, `--stamp` only).
+
+    Merges into `<project>/PIPELINE_STATE.json` under `anu_doctor_certification`
+    when that file exists and parses as an object (all other keys preserved);
+    otherwise writes `<project>/ANU_DOCTOR_CERTIFICATION.json`.
+    """
+    import datetime as _dt
+    block = {
+        "doctor_version": DOCTOR_VERSION,
+        "checks": list(checks_run),
+        "failures": failures,
+        "warnings": warnings,
+        "at": _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
+              .isoformat().replace("+00:00", "Z"),
+    }
+    ps_path = project / "PIPELINE_STATE.json"
+    if ps_path.exists():
+        try:
+            data = json.loads(ps_path.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            data["anu_doctor_certification"] = block
+            ps_path.write_text(json.dumps(data, indent=2, ensure_ascii=False),
+                               encoding="utf-8")
+            return ps_path
+    out_path = project / "ANU_DOCTOR_CERTIFICATION.json"
+    out_path.write_text(
+        json.dumps({"anu_doctor_certification": block}, indent=2, ensure_ascii=False),
+        encoding="utf-8")
+    return out_path
 
 
 # -------------------------- Checks --------------------------
@@ -153,11 +508,11 @@ def check_P02_lpv_triad(project: Path, reg: dict, res: Result) -> None:
     p02 = {f.stem.replace("P02_", "") for f in p02_dir.glob("P02_*.py")} if p02_dir.exists() else set()
     v03 = {f.stem.replace("V03_", "") for f in v03_dir.glob("V03_*.py")} if v03_dir.exists() else set()
 
-    # data_unavailable series legitimately have no data and therefore need no
-    # L01/P02/V03 triad — exempt them from triad-completeness.
+    # data_unavailable and retired series legitimately have no data and therefore
+    # need no L01/P02/V03 triad — exempt them from triad-completeness.
     data_unavailable = {
         sid for sid, e in reg.get("series", {}).items()
-        if (e.get("status") or "").startswith("data_unavailable")
+        if (e.get("status") or "").startswith(("data_unavailable", "retired"))
     }
     # L01 must have matching P02 and V03
     orphaned_l01 = sorted(l01 - p02) + sorted(l01 - v03)
@@ -168,7 +523,7 @@ def check_P02_lpv_triad(project: Path, reg: dict, res: Result) -> None:
     res.add("P02", "FAIL", not bad,
             f"{len(bad)} L01/P02/V03 triad mismatches" if bad
             else f"all {len(p02)} processors have validators "
-                 f"({len(data_unavailable)} data_unavailable series exempt)",
+                 f"({len(data_unavailable)} data_unavailable/retired series exempt)",
             bad[:10])
 
 
@@ -203,7 +558,11 @@ def _extension_stage_complete(project: Path) -> bool:
         ps = json.loads(ps_path.read_text(encoding="utf-8"))
     except Exception:
         return True
+    if not isinstance(ps, dict):
+        return True
     stages = ps.get("stages", ps.get("pipeline", {}))
+    if not isinstance(stages, dict):
+        return True  # unreadable stage map => strict mode (no extension exemption)
     for key in ("extension", "stage_4", "EXTENSION", "4"):
         stage = stages.get(key, {})
         if isinstance(stage, dict):
@@ -267,13 +626,15 @@ def check_P04_chopped_subseries_match(project: Path, reg: dict, res: Result) -> 
             extra = csv_subs - registry_subs
             missing = registry_subs - csv_subs
 
-            # cross_sectional series store one long-form subseries_id per
+            # cross_sectional series — and panel series (content_type=time_series
+            # with a declared panel_dimension, e.g. the Ch7 industry panels
+            # S705-S711 per Decision 0013) — store one long-form subseries_id per
             # category (industry, country, ...). Those category IDs extend a
             # declared subseries (e.g. S705-A-Accom under declared S705-A) and
             # are data, not registry-declared subseries — a category that
             # prefixes onto a declared subseries (or the series id) is not an
             # "extra". Only flag categories that prefix nothing declared.
-            if entry.get("content_type") == "cross_sectional":
+            if entry.get("content_type") == "cross_sectional" or entry.get("panel_dimension"):
                 declared_prefixes = registry_subs | {sid}
                 extra = {
                     e for e in extra
@@ -400,7 +761,18 @@ def check_P08_provenance_chain(project: Path, reg: dict, res: Result) -> None:
     if not prov_path.exists():
         res.add("P08", "WARN", True, "PROVENANCE_INDEX.json absent (skipped)", [])
         return
-    prov = json.loads(prov_path.read_text(encoding="utf-8")).get("series", {})
+    prov_root = json.loads(prov_path.read_text(encoding="utf-8"))
+    if not isinstance(prov_root, dict):
+        res.add("P08", "WARN", False,
+                f"PROVENANCE_INDEX.json root is {type(prov_root).__name__}, "
+                f"expected an object (skipped)", [])
+        return
+    prov = prov_root.get("series", {})
+    if not isinstance(prov, dict):
+        res.add("P08", "WARN", False,
+                f"PROVENANCE_INDEX.json 'series' is {type(prov).__name__}, "
+                f"expected an object (skipped)", [])
+        return
     incomplete = []
     for sid in reg.get("series", {}):
         entry = prov.get(sid, {})
@@ -549,6 +921,7 @@ def check_P13_status_vs_artifacts(project: Path, reg: dict, res: Result) -> None
 
     Status -> expected artifacts:
       data_unavailable               => no L01/P02 expected (NaN data ok)
+      retired[:reason]               => terminal; no artifacts expected (v5.4, RED FW1)
       data_available                 => DPR exists
       loaded                         => L01 exists
       book_period_validated          => V03 exists
@@ -573,7 +946,7 @@ def check_P13_status_vs_artifacts(project: Path, reg: dict, res: Result) -> None
     for sid, entry in reg.get("series", {}).items():
         status = entry.get("status", "")
         # Skip statuses where the rule doesn't apply
-        if status.startswith("pending:") or status == "data_unavailable":
+        if status.startswith(("pending:", "data_unavailable", "retired")):
             continue
         dpr_exists = (docs_series / f"{sid}_DPR.md").exists()
         epr_exists = (docs_series / f"{sid}_EPR.md").exists()
@@ -586,6 +959,17 @@ def check_P13_status_vs_artifacts(project: Path, reg: dict, res: Result) -> None
             bad.append(f"{sid}: status=loaded but L01 missing")
         elif status == "book_period_validated" and not v03_exists:
             bad.append(f"{sid}: status=book_period_validated but V03 missing")
+        elif status == "theoretical_validated" and not v03_exists:
+            # anu-ingestion v5.3 (TD.4): theoretical construction validated by V03,
+            # no calendar book period — require V03 (like book_period_validated), NO EPR.
+            bad.append(f"{sid}: status=theoretical_validated but V03 missing")
+        elif status == "extension_only_validated":
+            # anu-ingestion v5.3 (TD.4): shipped data lies wholly outside the book
+            # period; validated against its own post-book source — require V03 AND EPR.
+            if not v03_exists:
+                bad.append(f"{sid}: status=extension_only_validated but V03 missing")
+            elif not epr_exists:
+                bad.append(f"{sid}: status=extension_only_validated but EPR missing")
         elif status == "validated_book_and_extension":
             if not v03_exists:
                 bad.append(f"{sid}: status=validated_book_and_extension but V03 missing")
@@ -693,15 +1077,21 @@ def check_P17_schema_versions(project: Path, reg: dict, res: Result) -> None:
     ledger_path = project / "ANU_LEDGER.json"
     if ledger_path.exists():
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
-        sv = ledger.get("schema_version", ledger.get("registry_version", "unknown"))
-        if "v12" not in sv and "12.0" not in sv:
-            issues.append(f"LEDGER schema_version={sv} (expected v12.0)")
+        if not isinstance(ledger, dict):
+            issues.append(f"ANU_LEDGER.json root is {type(ledger).__name__}, expected an object")
+        else:
+            sv = str(ledger.get("schema_version", ledger.get("registry_version", "unknown")))
+            if "v12" not in sv and "12.0" not in sv:
+                issues.append(f"LEDGER schema_version={sv} (expected v12.0)")
     pipeline_path = project / "PIPELINE_STATE.json"
     if pipeline_path.exists():
         ps = json.loads(pipeline_path.read_text(encoding="utf-8"))
-        sv = ps.get("schema_version", "unknown")
-        if "v12" not in sv and "12.0" not in sv:
-            issues.append(f"PIPELINE_STATE schema_version={sv} (expected v12.0)")
+        if not isinstance(ps, dict):
+            issues.append(f"PIPELINE_STATE.json root is {type(ps).__name__}, expected an object")
+        else:
+            sv = str(ps.get("schema_version", "unknown"))
+            if "v12" not in sv and "12.0" not in sv:
+                issues.append(f"PIPELINE_STATE schema_version={sv} (expected v12.0)")
     res.add("P17", "WARN", not issues,
             "; ".join(issues) if issues else "schema versions match v12.0",
             issues)
@@ -759,6 +1149,11 @@ def check_P19_loader_ledger_sync(project: Path, reg: dict, res: Result) -> None:
         res.add("P19", "WARN", False, "ANU_LEDGER.json missing", [])
         return
     ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    if not isinstance(ledger, dict):
+        res.add("P19", "WARN", False,
+                f"ANU_LEDGER.json root is {type(ledger).__name__}, "
+                f"expected an object (skipped)", [])
+        return
     l01_dir = project / "code" / "L01_loaders"
     if not l01_dir.exists():
         res.add("P19", "WARN", True, "code/L01_loaders/ absent (skipped)", [])
@@ -836,9 +1231,9 @@ def check_P21_minimum_fields(project: Path, reg: dict, res: Result) -> None:
         if not isinstance(ct, str) or ct not in VALID_CONTENT_TYPES:
             bad.append(f"{sid}: content_type must be one of {VALID_CONTENT_TYPES} (got {ct!r})")
         if ct in ("time_series", "derived"):
-            # Series with status='data_unavailable' have no data and therefore
-            # no defensible year_range; this is the schema's exempted case.
-            if (entry.get("status") or "").startswith("data_unavailable"):
+            # Series with status='data_unavailable' or 'retired' have no data and
+            # therefore no defensible year_range; this is the schema's exempted case.
+            if (entry.get("status") or "").startswith(("data_unavailable", "retired")):
                 pass
             else:
                 yr = entry.get("year_range")
@@ -902,6 +1297,7 @@ def check_P22_subseries_convention(project: Path, reg: dict, res: Result) -> Non
 _EPR_REQUIRED_STATUSES = {
     "validated_book_and_extension", "validated_book_and_extension_partial",
     "study_complete", "extension_methodology_documented",
+    "extension_only_validated",  # anu-ingestion v5.3 (TD.4) — post-book-only, EPR required
 }
 
 
@@ -933,7 +1329,7 @@ def check_P23_correspondence_matrix(project: Path, reg: dict, res: Result) -> No
         # Derived series may legitimately have no L01: P02 reads upstream
         # series outputs from data/final/ (or a chopped source CSV) rather than
         # loading from a raw source via L01. Recorded per-series in the
-        # registry under artifacts.derived_no_l01 (see reference-replication v1.2 iter2).
+        # registry under artifacts.derived_no_l01.
         derived_no_l01 = bool((entry.get("artifacts") or {}).get("derived_no_l01"))
 
         applicable = ["dpr", "p02", "v03", "chopped"]
@@ -969,12 +1365,12 @@ def check_P23_correspondence_matrix(project: Path, reg: dict, res: Result) -> No
     # and must not be fabricated. Exempt them from the gaps list (cf. P02).
     gaps = [f"{sid} ({m['completeness']:.0%})" for sid, m in matrix.items()
             if m["completeness"] < 1.0
-            and not (series.get(sid, {}).get("status") or "").startswith("data_unavailable")]
+            and not (series.get(sid, {}).get("status") or "").startswith(("data_unavailable", "retired"))]
 
-    # An audit is read-only by default. Writing into the tree under audit makes
-    # the tool unsafe against a clean checkout or in CI, so the matrix is only
-    # emitted when explicitly asked for (--emit-matrix).
-    if EMIT_MATRIX:
+    # The matrix is computed in memory on every run; writing it into the project
+    # is OPT-IN (v2.8, --write-matrix). An audit must not mutate the tree it
+    # audits — before v2.8 every doctor run silently rewrote this file.
+    if WRITE_MATRIX:
         out_path = project / "SERIES_CORRESPONDENCE_MATRIX.json"
         try:
             out_path.write_text(
@@ -993,8 +1389,8 @@ def check_P23_correspondence_matrix(project: Path, reg: dict, res: Result) -> No
 
 
 # ============================ P24-P29 (v2.2.0) ============================
-# Added in response to a comparative rebuild review.
-# See the framework rebuild review for context.
+# Added in response to a comparative rebuild review of two predecessor
+# projects: each failure mode below was observed at least once.
 
 def _parse_iso(ts: str) -> str:
     """Normalize an ISO timestamp string to YYYY-MM-DDTHH:MM:SS for comparison."""
@@ -1006,57 +1402,149 @@ def _parse_iso(ts: str) -> str:
     return m.group(1) if m else s[:19]
 
 
-def check_P24_ledger_freshness(project: Path, reg: dict, res: Result) -> None:
-    """ANU_LEDGER.generated must be >= the latest STEP_LOG entry and PIPELINE_STATE.last_updated.
+def _to_dt(val):
+    """Parse an ISO-8601 string or an epoch float into a naive-UTC datetime.
 
-    Catches the reference-replication failure mode: ledger regenerated on 2026-05-16; later sessions
-    wrote new artifacts; ledger was never refreshed; downstream counts under-reported.
+    Returns None if the value is empty or unparseable. Timezone-aware inputs are
+    converted to UTC then made naive so all comparisons are apples-to-apples.
+    Used by P24/P41/P42/P43 which mix ledger/registry ISO timestamps with
+    filesystem mtimes (epoch floats).
+    """
+    import datetime as _dt
+    if val is None or val == "":
+        return None
+    if isinstance(val, (int, float)):
+        try:
+            return _dt.datetime.fromtimestamp(val, _dt.timezone.utc).replace(tzinfo=None)
+        except (OverflowError, OSError, ValueError):
+            return None
+    s = str(val).strip().replace("Z", "+00:00")
+    try:
+        d = _dt.datetime.fromisoformat(s)
+        if d.tzinfo is not None:
+            d = d.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+        return d
+    except ValueError:
+        pass
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})", s)
+    if m:
+        try:
+            return _dt.datetime.fromisoformat(f"{m.group(1)}T{m.group(2)}")
+        except ValueError:
+            return None
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})", s)
+    if m:
+        try:
+            return _dt.datetime.fromisoformat(m.group(1))
+        except ValueError:
+            return None
+    return None
+
+
+def check_P24_ledger_freshness(project: Path, reg: dict, res: Result) -> None:
+    """ANU_LEDGER must be at least as new as every artifact it inventories (FAIL).
+
+    Reads the *real* ledger timestamp key `generated_at` (with legacy fallbacks
+    `generated`/`last_updated`) — the v12 schema keys it `generated_at`, so the old
+    code read "" and every guard short-circuited to a vacuous PASS (FD-01).
+
+    A ledger that predates any of {newest STEP_LOG ts, registry `last_updated`,
+    PIPELINE_STATE `last_updated`, newest chopped CSV mtime} is STALE → its
+    downstream inventory/rollups under-report. Severity is FAIL: catching that is
+    the entire purpose of the check. An unparseable/absent ledger timestamp is
+    itself a FAIL (an unreadable time must never read as "fresh").
     """
     ledger_path = project / "ANU_LEDGER.json"
     if not ledger_path.exists():
-        res.add("P24", "WARN", False, "ANU_LEDGER.json missing", [])
+        res.add("P24", "FAIL", False, "ANU_LEDGER.json missing", [])
         return
     try:
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
     except Exception as e:
-        res.add("P24", "WARN", False, f"ANU_LEDGER.json parse error: {e}", [])
+        res.add("P24", "FAIL", False, f"ANU_LEDGER.json parse error: {e}", [])
+        return
+    if not isinstance(ledger, dict):
+        res.add("P24", "FAIL", False,
+                f"ANU_LEDGER.json root is {type(ledger).__name__}, expected an object", [])
         return
 
-    ledger_ts = _parse_iso(ledger.get("generated") or ledger.get("last_updated") or "")
+    raw_ts = (ledger.get("generated_at") or ledger.get("generated")
+              or ledger.get("last_updated") or "")
+    ledger_dt = _to_dt(raw_ts)
+    if ledger_dt is None:
+        res.add("P24", "FAIL", False,
+                f"ANU_LEDGER timestamp unparseable/absent "
+                f"(generated_at/generated/last_updated={raw_ts!r}) — cannot certify freshness",
+                [])
+        return
+
     issues = []
 
+    # STEP_LOG: newest parseable ts across null-ts entries (most entries carry no
+    # ts; walk them all and keep the max non-null under ts/timestamp/time).
     log_path = project / "Build" / "STEP_LOG.jsonl"
     if log_path.exists():
-        lines = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-        if lines:
+        step_dt = None
+        for line in log_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
             try:
-                last_entry = json.loads(lines[-1])
-                step_ts = _parse_iso(last_entry.get("ts", ""))
-                if step_ts and ledger_ts and step_ts > ledger_ts:
-                    issues.append(f"STEP_LOG last ts={step_ts} > ledger.generated={ledger_ts}")
+                e = json.loads(line)
             except Exception:
-                pass
+                continue
+            if not isinstance(e, dict):
+                continue  # a STEP_LOG line that is a bare JSON scalar/array — P18's finding
+            for k in ("ts", "timestamp", "time"):
+                d = _to_dt(e.get(k))
+                if d and (step_dt is None or d > step_dt):
+                    step_dt = d
+        if step_dt and step_dt > ledger_dt:
+            issues.append(f"newest STEP_LOG ts={step_dt.isoformat()} > ledger={ledger_dt.isoformat()}")
+
+    # Registry: the verifier-required comparison P24 never made (registry-vs-ledger).
+    reg_dt = _to_dt(reg.get("last_updated") or reg.get("rollups_generated_at"))
+    if reg_dt and reg_dt > ledger_dt:
+        issues.append(f"registry last_updated={reg_dt.isoformat()} > ledger={ledger_dt.isoformat()}")
 
     ps_path = project / "PIPELINE_STATE.json"
     if ps_path.exists():
         try:
             ps = json.loads(ps_path.read_text(encoding="utf-8"))
-            ps_ts = _parse_iso(ps.get("last_updated", ""))
-            if ps_ts and ledger_ts and ps_ts > ledger_ts:
-                issues.append(f"PIPELINE_STATE.last_updated={ps_ts} > ledger.generated={ledger_ts}")
+            ps_dt = _to_dt(ps.get("last_updated"))
+            if ps_dt and ps_dt > ledger_dt:
+                issues.append(f"PIPELINE_STATE.last_updated={ps_dt.isoformat()} > ledger={ledger_dt.isoformat()}")
         except Exception:
             pass
 
-    res.add("P24", "WARN", not issues,
-            "; ".join(issues) if issues else "ledger is fresh relative to STEP_LOG and PIPELINE_STATE",
+    # Newest chopped CSV mtime — chopped output regenerated after the ledger means
+    # the ledger's artifact inventory is stale.
+    chopped_dir = project / "chopped"
+    if chopped_dir.exists():
+        mx = None
+        for f in chopped_dir.glob("*.csv"):
+            try:
+                d = _to_dt(f.stat().st_mtime)
+            except OSError:
+                continue
+            if d and (mx is None or d > mx):
+                mx = d
+        if mx and mx > ledger_dt:
+            issues.append(f"newest chopped CSV mtime={mx.isoformat()} > ledger={ledger_dt.isoformat()}")
+
+    res.add("P24", "FAIL", not issues,
+            f"ledger STALE: {len(issues)} artifact class(es) newer than ledger "
+            f"generated_at={ledger_dt.isoformat()}" if issues
+            else f"ledger fresh (generated_at={ledger_dt.isoformat()} >= all artifacts)",
             issues)
 
 
 def check_P25_ledger_inventory(project: Path, reg: dict, res: Result) -> None:
     """ANU_LEDGER.series_inventory size must match registry series count.
 
-    Catches a predecessor-project failure mode: ledger contains 1 exemplar entry (S201) while
-    the registry has 118 series. Ledger consumers cannot rely on it as truth.
+    Catches an observed failure mode: the ledger contains a single exemplar
+    entry while the registry has a hundred-plus series, so ledger consumers
+    cannot rely on it as truth.
     """
     ledger_path = project / "ANU_LEDGER.json"
     if not ledger_path.exists():
@@ -1066,6 +1554,10 @@ def check_P25_ledger_inventory(project: Path, reg: dict, res: Result) -> None:
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
     except Exception as e:
         res.add("P25", "FAIL", False, f"ANU_LEDGER.json parse error: {e}", [])
+        return
+    if not isinstance(ledger, dict):
+        res.add("P25", "FAIL", False,
+                f"ANU_LEDGER.json root is {type(ledger).__name__}, expected an object", [])
         return
 
     # Accept any of the canonical inventory keys (the v12 schema is in flux).
@@ -1097,9 +1589,9 @@ def check_P25_ledger_inventory(project: Path, reg: dict, res: Result) -> None:
 def check_P26_step_log_pipeline_consistency(project: Path, reg: dict, res: Result) -> None:
     """Every PIPELINE_STATE stage marked 'complete' must have STEP_LOG entries for that stage.
 
-    Catches a predecessor-project failure mode: stages 3-6 all reported started_at = same minute
-    and completed_at = same minute, hand-populated without orchestration. STEP_LOG
-    is the authoritative event log.
+    Catches an observed failure mode: four consecutive stages all reported the
+    same started_at and completed_at minute — hand-populated without
+    orchestration. STEP_LOG is the authoritative event log.
     """
     ps_path = project / "PIPELINE_STATE.json"
     log_path = project / "Build" / "STEP_LOG.jsonl"
@@ -1115,6 +1607,10 @@ def check_P26_step_log_pipeline_consistency(project: Path, reg: dict, res: Resul
     except Exception as e:
         res.add("P26", "FAIL", False, f"PIPELINE_STATE.json parse error: {e}", [])
         return
+    if not isinstance(ps, dict):
+        res.add("P26", "FAIL", False,
+                f"PIPELINE_STATE.json root is {type(ps).__name__}, expected an object", [])
+        return
 
     # Collect stage numbers seen in STEP_LOG
     stages_in_log: dict[int, int] = {}
@@ -1126,12 +1622,19 @@ def check_P26_step_log_pipeline_consistency(project: Path, reg: dict, res: Resul
             entry = json.loads(line)
         except Exception:
             continue
+        if not isinstance(entry, dict):
+            continue  # bare JSON scalar/array on a STEP_LOG line — P18's finding
         st = entry.get("stage")
         if isinstance(st, int):
             stages_in_log[st] = stages_in_log.get(st, 0) + 1
 
     issues = []
     stages = ps.get("stages", {})
+    if not isinstance(stages, dict):
+        res.add("P26", "FAIL", False,
+                f"PIPELINE_STATE.json 'stages' is {type(stages).__name__}, "
+                f"expected an object", [])
+        return
     # Stages whose completion is attested by filesystem inventory rather than
     # per-stage STEP_LOG instrumentation are exempt from STEP_LOG-backing and
     # timestamp-clustering sub-checks (the stage declares this explicitly).
@@ -1186,8 +1689,9 @@ def check_P26_step_log_pipeline_consistency(project: Path, reg: dict, res: Resul
 def check_P27_anu_doctor_mandatory(project: Path, reg: dict, res: Result) -> None:
     """framework_audit.anu_doctor_status MUST NOT be 'not_run' when any stage > 0 is complete.
 
-    Catches a predecessor-project failure mode: PIPELINE_STATE.framework_audit explicitly admits
-    'anu-* skills not loaded in this session', yet stages 1-8 are marked complete.
+    Catches an observed failure mode: PIPELINE_STATE.framework_audit explicitly
+    admits 'anu-* skills not loaded in this session', yet stages 1-8 are marked
+    complete.
     """
     ps_path = project / "PIPELINE_STATE.json"
     if not ps_path.exists():
@@ -1198,12 +1702,24 @@ def check_P27_anu_doctor_mandatory(project: Path, reg: dict, res: Result) -> Non
     except Exception as e:
         res.add("P27", "FAIL", False, f"PIPELINE_STATE.json parse error: {e}", [])
         return
+    if not isinstance(ps, dict):
+        res.add("P27", "FAIL", False,
+                f"PIPELINE_STATE.json root is {type(ps).__name__}, expected an object", [])
+        return
 
     audit = ps.get("framework_audit", {}) or {}
+    if not isinstance(audit, dict):
+        audit = {}
     audit_status = (audit.get("anu_doctor_status") or "").lower()
 
     stages_completed_beyond_0 = []
-    for key, stage in (ps.get("stages") or {}).items():
+    ps_stages = ps.get("stages") or {}
+    if not isinstance(ps_stages, dict):
+        res.add("P27", "FAIL", False,
+                f"PIPELINE_STATE.json 'stages' is {type(ps_stages).__name__}, "
+                f"expected an object", [])
+        return
+    for key, stage in ps_stages.items():
         if not isinstance(stage, dict):
             continue
         m = re.search(r"\d+", key)
@@ -1243,24 +1759,34 @@ def check_P27_anu_doctor_mandatory(project: Path, reg: dict, res: Result) -> Non
 def check_P28_decision_log_convention(project: Path, reg: dict, res: Result) -> None:
     """Decision documents follow NNNN_*.md numbering and carry an approval timestamp.
 
-    Catches retroactive approvals (a predecessor project's Decision 0006 approved 18:45;
-    dependent fanout started 19:00 same day).
+    Catches retroactive approvals (a decision recorded as approved at 18:45
+    whose dependent fanout had already started at 19:00 the same day).
     """
     dec_dir = project / "docs" / "decisions"
     if not dec_dir.exists():
         res.add("P28", "WARN", True, "docs/decisions/ absent (no decisions logged yet)", [])
         return
 
-    # Accept both kebab-case and snake_case slugs after the NNNN_ prefix.
-    name_re = re.compile(r"^(\d{4})_[A-Za-z0-9_-]+\.md$")
+    # Accept three shapes (TD.5 decision-namespace convention, FD-10):
+    #   * old-style bare-integer ids ....... NNNN_slug.md            (e.g. 0007_methodology_library_location.md)
+    #   * TD.5 namespaced ids .............. <PREFIX>-NNNN_slug.md   (e.g. PRJ-0020_v16_remediation.md, FW-0007_...)
+    #   * the namespace convention file .... DECISION_NAMESPACE.md   (skipped — not a numbered decision)
+    # Per DECISION_NAMESPACE rule 1 the 4-digit integer is the canonical number
+    # regardless of any citation prefix, so the sequential/gap check keys on it
+    # (a decisions/ dir is single-namespace: bare + its own PREFIX- share one sequence).
+    # Slugs may be kebab-case or snake_case.
+    name_re = re.compile(r"^(?:[A-Za-z][A-Za-z0-9]*-)?(\d{4})_[A-Za-z0-9_-]+\.md$")
+    convention_files = {"DECISION_NAMESPACE.md"}
     seen_numbers: list[int] = []
     issues = []
     decisions: list[tuple[int, str, str]] = []  # (num, decision_id, approved_at)
 
     for f in sorted(dec_dir.glob("*.md")):
+        if f.name in convention_files:
+            continue
         m = name_re.match(f.name)
         if not m:
-            issues.append(f"{f.name}: filename does not match NNNN_kebab-case.md")
+            issues.append(f"{f.name}: filename does not match [PREFIX-]NNNN_slug.md")
             continue
         n = int(m.group(1))
         seen_numbers.append(n)
@@ -1298,6 +1824,8 @@ def check_P28_decision_log_convention(project: Path, reg: dict, res: Result) -> 
                 entry = json.loads(line)
             except Exception:
                 continue
+            if not isinstance(entry, dict):
+                continue  # bare JSON scalar/array on a STEP_LOG line — P18's finding
             entry_ts = _parse_iso(entry.get("ts", ""))
             text_blob = (str(entry.get("notes", "")) + " " +
                          str(entry.get("inputs", "")) + " " +
@@ -1323,10 +1851,11 @@ def check_P28_decision_log_convention(project: Path, reg: dict, res: Result) -> 
 def check_P29_year_range_integrity(project: Path, reg: dict, res: Result) -> None:
     """Registry year_range matches the min/max year in the chopped CSV per series.
 
-    Catches a predecessor-project failure mode: 12 series with registry year_range vs chopped CSV
-    start/end mismatch (marked Q6-informational in viz, but a real signal of drift).
+    Catches an observed failure mode: a dozen series whose registry year_range
+    disagreed with the chopped CSV start/end — reported as informational in the
+    visualization layer, but a real signal of drift.
 
-    v2.3.1 (reference-replication v1.2 iter2): when the registry validation block declares
+    v2.3.1: when the registry validation block declares
     ``extension_year_range: [start, end]`` the effective accepted range becomes
     the UNION of ``year_range`` and ``extension_year_range``. This preserves
     book-period authority in ``year_range`` while permitting downstream -EXT /
@@ -1407,8 +1936,8 @@ def check_P29_year_range_integrity(project: Path, reg: dict, res: Result) -> Non
             # When extension_year_range is declared the check is a containment
             # test: the chopped CSV bounds must lie WITHIN the effective range
             # (CSV may start later than the book period if -EXT subseries
-            # introduce a new origin, e.g. reference-replication Ch7 proxies). Without the
-            # extension declaration the original strict-equality semantics
+            # introduce a new origin, e.g. a chapter's proxy series). Without
+            # the extension declaration the original strict-equality semantics
             # apply, preserving the original drift detection.
             if ext_used:
                 if csv_min < eff_min or csv_max > eff_max:
@@ -1432,8 +1961,8 @@ def check_P29_year_range_integrity(project: Path, reg: dict, res: Result) -> Non
 
 
 # ============================ P30-P36 (v2.3.0) ============================
-# Added after a comprehensive framework rebuild review session.
-# See the framework rebuild review and its decision records for context.
+# Added after a comprehensive review of two predecessor rebuilds and the
+# decision records that came out of it.
 
 from collections import Counter as _Counter
 
@@ -1548,6 +2077,77 @@ def check_P32_validator_registry_match(project: Path, reg: dict, res: Result) ->
             issues[:10])
 
 
+_REFVAL_INDEX_ACK_FLAGS = (
+    "year_column_is_index", "reference_key_type", "index_axis",
+    "x_axis_is_index", "x_value_is_index",
+)
+
+
+def check_P32b_refval_key_shape(project: Path, reg: dict, res: Result) -> None:
+    """reference_values key-space must match the series' axis (FD-02).
+
+    P32's original int-parse loop silently ``continue``d over any reference_values
+    key that ``int()``-parsed but was not a 4-digit year — so positional/point-index
+    keys ('0','1','60','119') on theoretical curves were never validated NOR flagged.
+
+    This shape-guard closes the hole:
+      * content_type in {time_series, derived}: EVERY reference_values key MUST be a
+        4-digit year → any non-year key is a FAIL (a time-series benchmark keyed by
+        a positional index is a real bug).
+      * content_type in {cross_sectional, theoretical}: point-index keys are LEGAL
+        (the abscissa is income / a factor ratio, not a calendar year) but must be
+        acknowledged — WARN once per series (suggesting a move to
+        ``validation.derived_statistics``) UNLESS the entry carries an
+        acknowledgement flag (``year_column_is_index`` / ``reference_key_type:index``
+        / a populated ``validation.derived_statistics``), in which case PASS silently.
+
+    Severity is dynamic: FAIL if any time_series/derived violation exists, else WARN
+    if any unacknowledged point-index series exists, else PASS.
+    """
+    year_re = re.compile(r"^\d{4}$")
+    fail_items = []
+    warn_items = []
+    for sid, e in reg.get("series", {}).items():
+        v = e.get("validation") or {}
+        refs = v.get("reference_values")
+        if not isinstance(refs, dict) or not refs:
+            continue
+        nonyear = [str(k) for k in refs if not year_re.match(str(k))]
+        if not nonyear:
+            continue
+        ct = e.get("content_type", "")
+        if ct in ("time_series", "derived"):
+            fail_items.append(
+                f"{sid} ({ct}): non-year reference_values keys {nonyear[:4]} "
+                f"— time-series benchmarks must be 4-digit-year keyed")
+        else:
+            acknowledged = (
+                any(e.get(f) or v.get(f) for f in _REFVAL_INDEX_ACK_FLAGS)
+                or bool(v.get("derived_statistics"))
+                or (str(v.get("reference_key_type") or "").lower() == "index")
+            )
+            if not acknowledged:
+                warn_items.append(
+                    f"{sid} ({ct}): point-index reference_values keys {nonyear[:4]} "
+                    f"— move to validation.derived_statistics or set year_column_is_index")
+
+    if fail_items:
+        items = fail_items + [f"(WARN) {w}" for w in warn_items]
+        res.add("P32b", "FAIL", False,
+                f"{len(fail_items)} time_series/derived series with non-year reference_values keys"
+                + (f" (+{len(warn_items)} unacknowledged point-index)" if warn_items else ""),
+                items[:10])
+    elif warn_items:
+        res.add("P32b", "WARN", False,
+                f"{len(warn_items)} theoretical/cross_sectional series with unacknowledged "
+                f"point-index reference_values keys",
+                warn_items[:10])
+    else:
+        res.add("P32b", "WARN", True,
+                "all reference_values keys are 4-digit years or acknowledged point-indexes",
+                [])
+
+
 def check_P33_no_nested_git(project: Path, reg: dict, res: Result) -> None:
     """Inputs/ contains no nested .git directories (rebuild anti-pattern)."""
     inputs_dir = project.parent / "Inputs" if (project.parent / "Inputs").exists() else None
@@ -1602,42 +2202,96 @@ def check_P35_project_index(project: Path, reg: dict, res: Result) -> None:
                 f"PROJECT_INDEX.md missing at {pidx}", [str(pidx)])
 
 
-def check_P36_extension_binary_invariant(project: Path, reg: dict, res: Result) -> None:
-    """Extension binary invariant (Decision 0003):
-       - If any subseries ends with -EXT or -COMBINED → extension block must be populated
-       - If extension is null/absent → no -EXT or -COMBINED subseries allowed
-       - If extension is populated → output_subseries and combined_subseries must exist as subseries
+def _is_extended_by_fields(entry: dict) -> bool:
+    """v4.2 (TD.3): detect extension state from REGISTRY FIELDS, never ID name suffixes.
+
+    A series is extended iff any field signal is present: a non-null `extension`
+    block, a populated `year_range_extension`, or any subseries whose `role`
+    starts with `extension_`. The external-study source-study provenance block
+    (xs_class=external_study + extension.performed_by=='source_study') documents
+    the SOURCE study's own extension and is NOT a this-project extension.
     """
-    bad = []
+    ext = entry.get("extension")
+    if ext not in (None, {}):
+        if entry.get("xs_class") == "external_study" and isinstance(ext, dict) \
+                and ext.get("performed_by") == "source_study":
+            return False
+        return True
+    if entry.get("year_range_extension"):
+        return True
+    for sub in (entry.get("subseries") or {}).values():
+        if isinstance(sub, dict) and str(sub.get("role") or "").startswith("extension_"):
+            return True
+    return False
+
+
+def check_P36_extension_binary_invariant(project: Path, reg: dict, res: Result) -> None:
+    """Extension binary invariant (anu-extension v4.2 — field-based; TD.3 patch).
+
+    Detects the extended state from registry FIELDS (extension non-null OR
+    year_range_extension populated OR any subseries role starts 'extension_'),
+    NEVER from -EXT/-COMBINED subseries name suffixes (the case-sensitive
+    endswith("-EXT") escape of F-4A-03). external_study +
+    extension.performed_by=='source_study' is exempt (F-3A-07).
+
+      - extended  ⇒ extension block non-null + complete AND status ∈ extended-statuses
+      - not extended ⇒ extension must be null, no extension_* role subseries,
+        no populated year_range_extension
+    """
+    EXTENDED_STATUSES = {"validated_book_and_extension",
+                         "validated_book_and_extension_partial"}
+    bad, warns = [], []
     for sid, entry in reg.get("series", {}).items():
         ext = entry.get("extension")
         subs = entry.get("subseries") or {}
-        has_ext_sub = any(s.endswith("-EXT") for s in subs)
-        has_comb_sub = any(s.endswith("-COMBINED") for s in subs)
+        status = entry.get("status", "")
 
-        if ext is None or ext == {}:
-            if has_ext_sub:
-                bad.append(f"{sid}: extension=null but -EXT subseries exists")
-            if has_comb_sub:
-                bad.append(f"{sid}: extension=null but -COMBINED subseries exists")
-        elif isinstance(ext, dict):
-            out_sub = ext.get("output_subseries")
-            comb_sub = ext.get("combined_subseries")
-            if not out_sub or not comb_sub:
-                bad.append(f"{sid}: extension populated but missing output_subseries/combined_subseries")
+        # --- external-study source-study exemption ---
+        if entry.get("xs_class") == "external_study" and ext not in (None, {}) \
+                and isinstance(ext, dict):
+            pb = ext.get("performed_by")
+            if pb == "source_study":
+                continue  # exempt: documents the source study's own extension
+            if pb is None:
+                warns.append(f"{sid}: external_study has non-null extension but no "
+                             f"performed_by (assuming source_study; annotate explicitly)")
                 continue
-            if out_sub not in subs:
-                bad.append(f"{sid}: extension.output_subseries={out_sub!r} not in subseries")
-            if comb_sub not in subs:
-                bad.append(f"{sid}: extension.combined_subseries={comb_sub!r} not in subseries")
-            # Required fields for populated extension
-            for req in ("api", "splice_year", "splice_method", "provenance"):
-                if not ext.get(req):
-                    bad.append(f"{sid}: extension missing required field '{req}'")
-    res.add("P36", "FAIL", not bad,
-            f"{len(bad)} extension-binary-invariant violations" if bad
-            else "all series satisfy the extension binary invariant",
-            bad[:10])
+            # pb == 'this_project' falls through to full checks below
+
+        extended = _is_extended_by_fields(entry)
+
+        if not extended:
+            if ext not in (None, {}):
+                bad.append(f"{sid}: extension populated but no extension field-signal / "
+                           f"unexpected on status '{status}'")
+            for sub_id, sub in subs.items():
+                if isinstance(sub, dict) and str(sub.get("role") or "").startswith("extension_"):
+                    bad.append(f"{sid}: extension_* role subseries '{sub_id}' but extension=null")
+            continue
+
+        # Extended: block must be non-null + complete, status must be an extended status.
+        if ext in (None, {}) or not isinstance(ext, dict):
+            bad.append(f"{sid}: extended-by-field (year_range_extension / extension_* role) "
+                       f"but extension block is null — canonical block must be populated")
+            continue
+        for req in ("api", "splice_year", "splice_method", "provenance",
+                    "output_subseries", "combined_subseries"):
+            if not ext.get(req):
+                bad.append(f"{sid}: extension missing required field '{req}'")
+        out_sub, comb_sub = ext.get("output_subseries"), ext.get("combined_subseries")
+        if out_sub and out_sub not in subs:
+            bad.append(f"{sid}: extension.output_subseries={out_sub!r} not in subseries")
+        if comb_sub and comb_sub not in subs:
+            bad.append(f"{sid}: extension.combined_subseries={comb_sub!r} not in subseries")
+        if status not in EXTENDED_STATUSES:
+            bad.append(f"{sid}: extended but status '{status}' not in {sorted(EXTENDED_STATUSES)}")
+
+    ok = not bad
+    detail = (f"{len(bad)} extension-binary-invariant violations"
+              + (f", {len(warns)} warns" if warns else "")) if bad \
+        else (f"all series satisfy the field-based extension binary invariant"
+              + (f" ({len(warns)} warns)" if warns else ""))
+    res.add("P36", "FAIL", ok, detail, (bad + warns)[:12])
 
 
 # --------------------------------------------------------------------------
@@ -1662,7 +2316,7 @@ DATA_REPOSITORY_SEARCH_DEPTH = 5
 def _find_data_repository(project: Path) -> Path | None:
     """Locate `Inputs/<data-repository>/` at or above the project root.
 
-    Anu projects can live at the project root itself, under Technical/, or
+    Anu projects live at the project root itself, under a Technical/ subtree, or
     nested deeper. Walk up a BOUNDED number of levels looking for the checkout
     directory; stop at a repository boundary (.git) or the filesystem root.
     """
@@ -1744,8 +2398,8 @@ def check_P37_data_repository_checkouts(project: Path, reg: dict, res: Result) -
                 "no data-repository loader found "
                 f"(set ${DATA_REPOSITORY_LOADER_ENV}) - skipping", [])
         return
-    schema_errors = _loader_errors(mod, "CheckoutError", "SchemaError")
 
+    schema_errors = _loader_errors(mod, "CheckoutError", "SchemaError")
     issues = []
     n_ok = 0
     for d in sorted(repo_dir.iterdir()):
@@ -1783,9 +2437,9 @@ def check_P38_data_repository_hash_drift(project: Path, reg: dict, res: Result) 
                 "no data-repository loader found "
                 f"(set ${DATA_REPOSITORY_LOADER_ENV}) - skipping", [])
         return
+
     drift_errors = _loader_errors(mod, "DriftError")
     schema_errors = _loader_errors(mod, "CheckoutError", "SchemaError")
-
     issues = []
     n_pass = 0
     for d in sorted(repo_dir.iterdir()):
@@ -1855,6 +2509,3348 @@ def check_P39_no_hardcoded_canonical_paths(project: Path, reg: dict, res: Result
             hits[:10])
 
 
+_DATA_FILE_LITERAL_RE = re.compile(
+    r"""['"]([^'"\n]{3,}\.(?:csv|xlsx|xls|parquet|dta|txt))['"]""")
+_V03_INLINE_ANCHOR_RE = re.compile(r"\bANCHORS?\b|\bTRUTH\b|independent_anchor")
+
+
+def _data_file_basenames(path):
+    """Return the set of data-file *basenames* referenced by string literals in a
+    Python source file (loader/validator). Basename-only so absolute vs relative
+    path spellings of the same source still compare equal."""
+    if path is None or not path.exists():
+        return set()
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return set()
+    out = set()
+    for m in _DATA_FILE_LITERAL_RE.finditer(text):
+        out.add(re.split(r"[\\/]", m.group(1))[-1])
+    return out
+
+
+def check_P40_round_trip_validator(project: Path, reg: dict, res: Result) -> None:
+    """Round-trip-validator census over ALL published series (FD-03 redesign; WARN).
+
+    The old P40 keyed on extension+publish+registry-anchor *metadata* — orthogonal to
+    the actual round-trip risk (does V03 benchmark against the same source file L01
+    loads?). It under-counted 11.4× and false-positived on inline-anchored series.
+
+    This redesign uses the census *mechanism* over EVERY ``publish: true`` series:
+      * flag a series whose ``V03_<sid>`` reads a data file that its ``L01_<sid>``
+        also reads (benchmark-path overlap = a self-referential / round-trip check),
+      * UNLESS it carries an independent anchor — registry
+        ``validation.independent_anchors`` / ``plausibility_rules`` / ``anchors``
+        (the last a key variant holding a re-measured-from-book anchor block), OR an
+        inline ``ANCHORS=``/``TRUTH=`` block in the V03 file (a book-figure read
+        invisible to the old registry-only lookup — kills the XS2301/2302/2303 FPs),
+      * OR it carries an honest no-printed-anchor census
+        (``validation.independent_anchor_census.status == "no_printed_anchor_available"``):
+        a published figure with no per-year printed value structurally CANNOT have an
+        independent printed anchor, so its loader-shared round-trip is RESOLVED-HONEST,
+        not a gap. The residual WARN then names only series lacking BOTH an anchor and a
+        census entry — the genuine remaining worklist.
+
+    WARN, not FAIL: round-tripping against the source book workbook is a documented
+    (Decision 0002) fallback for many series; this check surfaces the population that
+    lacks an *independent* cross-check so it can be prioritised, not a hard gate.
+    """
+    v03_dir = project / "code" / "V03_validators"
+    l01_dir = project / "code" / "L01_loaders"
+    if not v03_dir.exists() or not l01_dir.exists():
+        res.add("P40", "WARN", True,
+                "code/{L01_loaders,V03_validators}/ absent — round-trip census skipped", [])
+        return
+    flagged = []
+    scanned = 0
+    for sid, entry in reg.get("series", {}).items():
+        if not entry.get("publish"):
+            continue
+        vf = next(v03_dir.glob(f"V03_{sid}*.py"), None)
+        lf = next(l01_dir.glob(f"L01_{sid}*.py"), None)
+        if vf is None or lf is None:
+            continue
+        scanned += 1
+        overlap = _data_file_basenames(vf) & _data_file_basenames(lf)
+        if not overlap:
+            continue
+        val = entry.get("validation") or {}
+        has_registry_anchor = bool(
+            val.get("independent_anchors")
+            or val.get("plausibility_rules")
+            # ``anchors`` = a re-measured-from-book independent-anchor block (a key
+            # variant of ``independent_anchors``: values re-read from the printed
+            # figure, evaluated separately from the pipeline reconstruction).
+            or val.get("anchors")
+        )
+        # Census exemption (FD-03 follow-up): a published book/appendix series whose
+        # printed source figure carries NO per-year numeric value is RESOLVED-HONEST when
+        # the honesty census recorded that fact as
+        # ``validation.independent_anchor_census.status == "no_printed_anchor_available"``.
+        # Such a series structurally cannot carry an independent *printed* anchor, so a
+        # loader-shared round-trip is the honest best-available check — not a gap to flag.
+        # The residual WARN then lists only series that genuinely lack BOTH an anchor and
+        # an honest no-printed-anchor census entry (the real remaining worklist).
+        census_exempt = (
+            str((val.get("independent_anchor_census") or {}).get("status") or "").lower()
+            == "no_printed_anchor_available"
+        )
+        inline_anchor = False
+        try:
+            inline_anchor = bool(_V03_INLINE_ANCHOR_RE.search(vf.read_text(encoding="utf-8", errors="ignore")))
+        except OSError:
+            pass
+        if has_registry_anchor or inline_anchor or census_exempt:
+            continue  # exempt — independent cross-check OR honest no-printed-anchor census
+        flagged.append(f"{sid} (V03/L01 share {sorted(overlap)[:2]})")
+    res.add("P40", "WARN", not flagged,
+            f"{len(flagged)}/{scanned} published series round-trip-validate against a "
+            f"loader-shared source with no independent anchor "
+            f"(see ANU_VALIDATION_ANCHORS_PATTERN.md)" if flagged
+            else f"all {scanned} published series carry an independent cross-check "
+                 f"(no loader-shared round-trip validators)",
+            flagged[:10])
+
+
+# ------------------------------------- P40b anchor independence by expected-red
+#
+# WHY NOT IMPORT `anu-replicator/mutation_check.py`
+# -------------------------------------------------
+# The framework already owns a mutation harness (v4.2, 2026-07-10) that proves
+# validators still bite. It is the right tool where a project fits its contract,
+# and P40b *reuses it at the artifact level*: a mutation-matrix JSON naming the
+# series counts as a declared AND executed expected-red case, and a BLIND cell in
+# it is reported as a vacuous validator. But the doctor cannot IMPORT it:
+#   * it imports pandas at module scope — the doctor is stdlib-only and must run
+#     on every estate module, several of which have no scientific stack;
+#   * it mutates *processed parquet* inside a project mirror bound by a
+#     `<NAME>_PROJECT_ROOT` env var that the project's own `utils.paths` must
+#     honour — a convention almost no estate module implements;
+#   * it calls a module-level `run()` on each `V03_<sid>.py` — the estate's
+#     validators are mostly argparse scripts with `main()`/`sys.exit`.
+# So the *perturbations* below are a stdlib re-expression of the harness's
+# `MUTATIONS` semantics (`scale` == `mut_scale` with an explicit factor;
+# `shuffle` generalises `mut_swap`'s value corruption; `negate` is the sign flip
+# no honest round-trip validator can survive), applied to a scratch COPY of a CSV
+# input rather than to parquet. Doctrine: ANU_VALIDATION_ANCHORS_PATTERN.md §3
+# ("proof by expected red") and §9 ("the mutation harness proves the checks still
+# bite").
+
+_P40B_SEED = 20260905
+_P40B_TIMEOUT_S = 60
+_P40B_MAX_EXECUTED = 25          # per doctor run — the check must stay cheap
+_P40B_SCALE_FACTOR = 2.0
+_P40B_PERTURBATIONS = ("shuffle", "negate", "scale")
+
+# Registry keys that may name the validator script for a series.
+_P40B_SCRIPT_KEYS = ("script", "validator", "validator_script", "v03", "v03_script")
+
+# An env var name read by the validator source — the redirection hook of last
+# resort when neither the declaration nor the harness names one.
+_P40B_ENV_RE = re.compile(
+    r"""os\.environ(?:\.get)?\s*[\(\[]\s*["']([A-Za-z][A-Za-z0-9_]{2,})["']"""
+    r"""|os\.getenv\s*\(\s*["']([A-Za-z][A-Za-z0-9_]{2,})["']""")
+_P40B_ENV_PREFER_RE = re.compile(
+    r"(?i)(INPUT|DATA|CSV|SOURCE|FIXTURE|PROJECT_ROOT|_DIR$|_ROOT$)")
+_P40B_ENV_DIRISH_RE = re.compile(r"(?i)(_ROOT|_DIR|DIRECTORY|_PATH_ROOT)$")
+
+# A project-wide (not per-series) validator: `V01_validate.py`,
+# `V03_validate_components.py`, `V01_wealth_validate.py`, `V00_validate_all.py`.
+_P40B_MODULE_VALIDATOR_RE = re.compile(r"(?i)^V\d{2}[_\-].*validat")
+# Trees whose validators are not the module's live surface.
+_P40B_DEAD_TREE_RE = re.compile(
+    r"(?i)/(?:_deprecated[^/]*|deprecated|_archive|archive|_backup|backup|"
+    r"_old|old|_snapshots)/")
+
+_P40B_INDEX_CACHE: dict[str, list] = {}
+_P40B_MUTATION_CACHE: dict[str, dict] = {}
+
+
+def _p40b_code_index(project: Path) -> list:
+    """Every `V0#_*.py` file under the project (validator candidates), cached."""
+    key = str(project)
+    hit = _P40B_INDEX_CACHE.get(key)
+    if hit is not None:
+        return hit
+    out = []
+    try:
+        for p in _iter_static_files(project, {".py"}):
+            if re.match(r"^V\d{2}[_\-]", p.name):
+                out.append(p)
+    except OSError:
+        pass
+    _P40B_INDEX_CACHE[key] = out
+    return out
+
+
+def _p40b_validator(project: Path, sid: str, entry: dict, index: list):
+    """The V03 validator for `sid`, or None. Dialect-agnostic search order:
+    registry `validation.script`-style key, then the canonical
+    `code/V03_validators/V03_<sid>*.py`, then any `V03_<sid>*.py` in the tree."""
+    val = entry.get("validation") or {}
+    for block in (val, entry):
+        if not isinstance(block, dict):
+            continue
+        for key in _P40B_SCRIPT_KEYS:
+            v = block.get(key)
+            if isinstance(v, str) and v.strip().endswith(".py"):
+                hit = _resolve_declared(project, v)
+                if hit is not None:
+                    return hit
+    canonical = project / "code" / "V03_validators"
+    if canonical.is_dir():
+        hit = next(canonical.glob(f"V03_{sid}*.py"), None)
+        if hit is not None:
+            return hit
+    pref = f"V03_{sid}"
+    for p in index:
+        if p.stem == pref or p.stem.startswith(pref + "_") or p.stem.startswith(pref + "."):
+            return p
+    for p in index:                      # e.g. V01_<sid>_validate.py dialects
+        if re.match(rf"^V\d{{2}}[_\-]{re.escape(sid)}(?:[_\-.]|$)", p.name):
+            return p
+    return None
+
+
+def _p40b_mutation_index(project: Path) -> dict:
+    """{sid: {mutation: verdict}} harvested from any mutation_check.py matrix
+    JSON shipped by the project (`--out` artifact). Cached per project."""
+    key = str(project)
+    hit = _P40B_MUTATION_CACHE.get(key)
+    if hit is not None:
+        return hit
+    out: dict = {}
+    try:
+        for p in _iter_static_files(project, {".json"}):
+            if "mutation" not in p.name.lower():
+                continue
+            try:
+                data = json.loads(p.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, ValueError):
+                continue
+            series = data.get("series") if isinstance(data, dict) else None
+            if not isinstance(series, dict):
+                continue
+            for sid, row in series.items():
+                muts = (row or {}).get("mutations") if isinstance(row, dict) else None
+                if not isinstance(muts, dict):
+                    continue
+                out.setdefault(str(sid), {}).update(
+                    {m: str((c or {}).get("verdict", "")) for m, c in muts.items()
+                     if isinstance(c, dict)})
+                out[str(sid)]["_artifact"] = _static_rel(p, project)
+    except OSError:
+        pass
+    _P40B_MUTATION_CACHE[key] = out
+    return out
+
+
+def _p40b_declaration(project: Path, sid: str, entry: dict, index: list):
+    """(declaration_dict, origin) for `sid`, or (None, "").
+
+    A declaration is one of:
+      * registry `validation.expected_red` (an object, or a list of objects);
+      * `tests/expected_red_<sid>.py` / `code/V03_validators/expected_red_<sid>.py`
+        (or any `expected_red_<sid>.py` in the tree);
+      * a mutation_check.py matrix JSON covering the series — already-executed,
+        so its verdicts are carried through rather than re-run.
+    """
+    val = entry.get("validation") or {}
+    er = val.get("expected_red") if isinstance(val, dict) else None
+    if isinstance(er, list):
+        er = er[0] if er and isinstance(er[0], dict) else None
+    if isinstance(er, dict) and er:
+        return dict(er), "registry validation.expected_red"
+    for rel in (f"tests/expected_red_{sid}.py",
+                f"code/V03_validators/expected_red_{sid}.py",
+                f"tests/expected_red_{sid.lower()}.py"):
+        p = project / rel
+        if p.is_file():
+            return {"_case_file": str(p)}, rel
+    for p in index:
+        if p.name.lower() == f"expected_red_{sid.lower()}.py":
+            return {"_case_file": str(p)}, _static_rel(p, project)
+    muts = _p40b_mutation_index(project).get(sid)
+    if muts:
+        return ({"_mutation_verdicts": {k: v for k, v in muts.items()
+                                        if not k.startswith("_")}},
+                f"mutation matrix {muts.get('_artifact', '?')}")
+    return None, ""
+
+
+def _p40b_value_column(headers: list, body: list):
+    """Index of the observation-value column, or None."""
+    for i, h in enumerate(headers):
+        if _VALUE_HEADER_RE.match(str(h or "")):
+            return i
+    best = None
+    for i, h in enumerate(headers):
+        if _AXIS_HEADER_RE.match(str(h or "")):
+            continue
+        n = sum(1 for r in body if i < len(r) and _as_float(r[i]) is not None)
+        if n >= 2 and (best is None or n > best[1]):
+            best = (i, n)
+    return best[0] if best else None
+
+
+def _p40b_perturb_csv(src: Path, dst: Path, kind: str, factor: float):
+    """Write a perturbed copy of `src` to `dst`. Returns (ok, detail)."""
+    try:
+        with src.open(newline="", encoding="utf-8-sig", errors="replace") as fh:
+            rows = list(csv.reader(fh))
+    except (OSError, csv.Error) as exc:
+        return False, f"input unreadable ({type(exc).__name__})"
+    if len(rows) < 2:
+        return False, "input has no data rows"
+    headers, body = rows[0], [list(r) for r in rows[1:]]
+    col = _p40b_value_column(headers, body)
+    if col is None:
+        return False, "no numeric value column in the input"
+    vals = [(_as_float(r[col]) if col < len(r) else None) for r in body]
+    live = [i for i, v in enumerate(vals) if v is not None]
+    if len(live) < 2:
+        return False, "fewer than 2 numeric observations in the input"
+    if kind == "negate":
+        new = {i: -vals[i] for i in live}
+    elif kind == "scale":
+        new = {i: vals[i] * factor for i in live}
+    else:                                             # shuffle (default)
+        # A seeded shuffle that is repaired into a *value* derangement: a plain
+        # shuffle can leave the one observation an anchor asserts on in place
+        # (a fixed point), which would let a genuinely biting validator look
+        # vacuous. Materially-distinct displacement is the same discipline
+        # mutation_check.py's `_mid_distinct_pair` enforces for `swap_2_mid`.
+        order = list(live)
+        random.Random(_P40B_SEED).shuffle(order)
+        n = len(order)
+        for k in range(n):
+            if abs(vals[order[k]] - vals[live[k]]) >= 1e-12:
+                continue
+            for j in range(n):
+                if j == k:
+                    continue
+                if (abs(vals[order[j]] - vals[live[k]]) >= 1e-12
+                        and abs(vals[order[k]] - vals[live[j]]) >= 1e-12):
+                    order[k], order[j] = order[j], order[k]
+                    break
+        if all(abs(vals[order[k]] - vals[live[k]]) < 1e-12 for k in range(n)):
+            return False, "every observation is identical — no material shuffle"
+        new = {live[k]: vals[order[k]] for k in range(n)}
+    for i, v in new.items():
+        while len(body[i]) <= col:
+            body[i].append("")
+        body[i][col] = repr(float(v))
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with dst.open("w", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerows([headers] + body)
+    except OSError as exc:
+        return False, f"scratch copy unwritable ({type(exc).__name__})"
+    return True, f"{kind} over {len(live)} observations of column {headers[col]!r}"
+
+
+def _p40b_redirect(vf: Path, decl: dict):
+    """How to point `vf` at a scratch input: ('arg', flag) | ('env', NAME) | None."""
+    arg = decl.get("input_arg") or decl.get("arg")
+    if isinstance(arg, str) and arg.strip():
+        return ("arg", arg.strip())
+    env = decl.get("input_env") or decl.get("env")
+    if isinstance(env, str) and env.strip():
+        return ("env", env.strip())
+    try:
+        src = vf.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    names = [a or b for a, b in _P40B_ENV_RE.findall(src)]
+    if not names:
+        return None
+    for n in names:
+        if _P40B_ENV_PREFER_RE.search(n):
+            return ("env", n)
+    return ("env", names[0])
+
+
+def _p40b_input_file(project: Path, sid: str, entry: dict, decl: dict, vf: Path):
+    """The data file the expected-red case perturbs, or None."""
+    target = decl.get("target") or decl.get("data_file") or decl.get("file")
+    if isinstance(target, str) and target.strip():
+        hit = _resolve_declared(project, target)
+        if hit is not None:
+            return hit
+    hit = _locate_series_data(project, sid, entry)
+    if hit is not None:
+        return hit
+    wanted = _data_file_basenames(vf)
+    if wanted:
+        try:
+            for p in _iter_static_files(project, {".csv"}):
+                if p.name in wanted:
+                    return p
+        except OSError:
+            pass
+    return None
+
+
+def _p40b_execute(project: Path, sid: str, entry: dict, vf: Path, decl: dict,
+                  scratch: Path):
+    """Run the declared expected-red case. Returns (verdict, detail) where
+    verdict is 'RED' (validator failed as it must), 'VACUOUS' (validator passed
+    on perturbed input) or 'SKIP' (could not be executed — a WARN)."""
+    kind = str(decl.get("perturbation") or decl.get("kind") or "shuffle").lower()
+    if kind not in _P40B_PERTURBATIONS:
+        return "SKIP", f"unknown perturbation {kind!r} (expected one of {list(_P40B_PERTURBATIONS)})"
+    try:
+        factor = float(decl.get("factor") or _P40B_SCALE_FACTOR)
+    except (TypeError, ValueError):
+        factor = _P40B_SCALE_FACTOR
+    src = _p40b_input_file(project, sid, entry, decl, vf)
+    if src is None:
+        return "SKIP", "no input data file located for the expected-red case"
+    if src.suffix.lower() != ".csv":
+        return "SKIP", f"cannot perturb a {src.suffix or 'suffix-less'} input (CSV only)"
+    red = _p40b_redirect(vf, decl)
+    if red is None:
+        return "SKIP", "cannot redirect validator input"
+    mode, key = red
+    case_dir = scratch / sid
+    dst = case_dir / src.name
+    ok, detail = _p40b_perturb_csv(src, dst, kind, factor)
+    if not ok:
+        return "SKIP", detail
+    argv = [sys.executable, str(vf)]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    if mode == "arg":
+        argv += [key, str(dst)]
+    else:
+        env[key] = str(case_dir) if _P40B_ENV_DIRISH_RE.search(key) else str(dst)
+    try:
+        proc = subprocess.run(argv, cwd=str(vf.parent), env=env,
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=_P40B_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return "SKIP", f"expected-red case exceeded {_P40B_TIMEOUT_S}s"
+    except (OSError, ValueError) as exc:
+        return "SKIP", f"expected-red case not runnable ({type(exc).__name__})"
+    where = f"{mode}:{key}"
+    if proc.returncode != 0:
+        return "RED", f"{detail}; validator exited {proc.returncode} via {where}"
+    return "VACUOUS", f"{detail}; validator exited 0 via {where}"
+
+
+def check_P40b_anchor_independence(project: Path, reg: dict, res: Result) -> None:
+    """Anchor independence proved by an expected-red case (F6; FAIL/WARN).
+
+    P40 asks whether a published series has an *independent* cross-check. P40b
+    asks the harder question the tautological-anchor findings raised (9 findings
+    across several audited modules): does the validator it does have
+    actually BITE? An identity-style validator — `assert df.x.sum() == df.x.sum()`,
+    or an accounting identity re-derived from the same cells it checks — passes on
+    fabricated inputs, so a green V03 proves nothing at all.
+
+    The predicate, for every publish:true (or publish-absent) series that HAS a
+    V03 validator:
+
+      1. an expected-red case must be DECLARED — registry
+         ``validation.expected_red`` ``{perturbation, factor?, target?, input_arg?,
+         input_env?}``, a ``tests/expected_red_<sid>.py`` /
+         ``code/V03_validators/expected_red_<sid>.py`` file, or a
+         ``mutation_check.py`` matrix JSON covering the series. Absent => WARN
+         (the framework has never required this; WARN is the migration tier).
+      2. a declared case must actually GO RED. Only network-free, <=60s cases run,
+         always from a scratch COPY of the input in a throwaway temp dir — the
+         project tree is never written. A validator that still exits 0 on
+         shuffled / negated / scaled input is VACUOUS => FAIL. A mutation matrix
+         reporting BLIND is the same finding, already measured.
+      3. a case that cannot be executed (input not locatable, not a CSV, not
+         redirectable, timeout) => WARN naming the reason — never a silent PASS.
+
+    A documented ``validation.independent_anchor_census.status ==
+    "no_printed_anchor_available"`` (P40's honest-census exemption) downgrades a
+    MISSING declaration to a NOTE, not a WARN: such a series cannot carry a
+    printed anchor, and holding it to the same migration bar as an anchorable one
+    would punish the honesty. It does NOT excuse a declared case that runs vacuous.
+
+    Dialect note: when NO per-series validator resolves anywhere but the module
+    ships project-wide ``V##_*validate*.py`` scripts (``scripts/V01_validate.py``,
+    ``lib/V0#_*_validate.py``), the
+    census runs once per such script against the registry's TOP-LEVEL
+    ``validation`` block rather than reporting "not applicable" — that dialect is
+    exactly where the tautological-anchor findings live.
+    """
+    index = _p40b_code_index(project)
+    fails: list[str] = []
+    warns: list[str] = []
+    notes: list[str] = []
+    scanned = declared = executed = vacuous = red = 0
+    scratch: Path | None = None
+
+    # The unit of the census is (series, its validator). A module whose ONLY
+    # validator is a project-wide `V##_*validate*.py` — a common dialect, and
+    # precisely where the tautological-anchor findings live — would
+    # otherwise report "not applicable" and hide the gap, so it is censused once
+    # per module-wide validator against the registry's TOP-LEVEL validation block.
+    work: list = [(sid, entry, _p40b_validator(project, sid, entry, index))
+                  for sid, entry in (reg.get("series") or {}).items()
+                  if isinstance(entry, dict) and entry.get("publish") is not False]
+    work = [(sid, entry, vf) for sid, entry, vf in work if vf is not None]
+    if not work:
+        top = reg.get("validation")
+        top = {"validation": top} if isinstance(top, dict) else {}
+        mods = sorted(p for p in index
+                      if _P40B_MODULE_VALIDATOR_RE.match(p.name)
+                      and not _P40B_DEAD_TREE_RE.search(str(p).replace("\\", "/")))
+        work = [(_static_rel(p, project), dict(top), p) for p in mods[:5]]
+
+    try:
+        for sid, entry, vf in work:
+            scanned += 1
+            val = entry.get("validation") or {}
+            census_exempt = (
+                str((val.get("independent_anchor_census") or {}).get("status")
+                    or "").lower() == "no_printed_anchor_available"
+                if isinstance(val, dict) else False)
+            decl, origin = _p40b_declaration(project, sid, entry, index)
+            if decl is None:
+                msg = f"{sid}: no expected-red case declared"
+                if census_exempt:
+                    notes.append(msg + " (independent_anchor_census: "
+                                       "no_printed_anchor_available)")
+                else:
+                    warns.append(msg)
+                continue
+            declared += 1
+            verdicts = decl.get("_mutation_verdicts")
+            if isinstance(verdicts, dict):
+                executed += 1
+                blind = sorted(m for m, v in verdicts.items() if v == "BLIND")
+                if blind:
+                    vacuous += 1
+                    fails.append(f"{sid}: vacuous validator — mutation harness "
+                                 f"reports BLIND on {blind} ({origin})")
+                else:
+                    red += 1
+                continue
+            if "_case_file" in decl:
+                warns.append(f"{sid}: expected-red case declared as a file "
+                             f"({origin}) — the doctor records the declaration but "
+                             f"does not execute a project test module")
+                continue
+            if executed >= _P40B_MAX_EXECUTED:
+                warns.append(f"{sid}: expected-red case declared ({origin}) but the "
+                             f"per-run execution budget ({_P40B_MAX_EXECUTED}) is spent")
+                continue
+            if scratch is None:
+                scratch = Path(tempfile.mkdtemp(prefix="anu_p40b_"))
+            verdict, detail = _p40b_execute(project, sid, entry, vf, decl, scratch)
+            if verdict == "VACUOUS":
+                executed += 1
+                vacuous += 1
+                kind = str(decl.get("perturbation") or decl.get("kind") or "shuffle")
+                fails.append(f"{sid}: vacuous validator — passes on {kind} input "
+                             f"({detail})")
+            elif verdict == "RED":
+                executed += 1
+                red += 1
+            else:
+                warns.append(f"{sid}: expected-red case declared ({origin}) but not "
+                             f"executed — {detail}")
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    if scanned == 0:
+        res.add("P40b", "WARN", True,
+                "no V03 validator resolves to a published series — "
+                "expected-red census not applicable", [])
+        return
+    stats = (f"{scanned} validated series: {declared} declared, {executed} executed "
+             f"({red} red, {vacuous} vacuous), {len(warns)} undeclared/unexecuted"
+             + (f", {len(notes)} census-exempt" if notes else ""))
+    items = (fails + [f"(WARN) {w}" for w in warns] + [f"(NOTE) {n}" for n in notes])
+    if fails:
+        res.add("P40b", "FAIL", False,
+                f"{vacuous} vacuous validator(s) — a declared expected-red case "
+                f"did not go red; {stats}", items[:10])
+    elif warns:
+        res.add("P40b", "WARN", False,
+                f"{len(warns)} series with a V03 validator have no executed "
+                f"expected-red proof; {stats}", items[:10])
+    else:
+        res.add("P40b", "WARN", True,
+                f"every validated series has an expected-red case that goes red; "
+                f"{stats}", [f"(NOTE) {n}" for n in notes][:10])
+
+
+def check_P41_status_validator_consistency(project: Path, reg: dict, res: Result) -> None:
+    """Registry status must be earned per the validator verdict (FD-05 / new P41; FAIL).
+
+    Nothing previously verified that a ``book_period_validated`` status was *earned*.
+    A series whose VALIDATION_REPORT verdict is ``PASS_DATA_UNAVAILABLE`` or reports an
+    empty book period (``book_period_status: data_unavailable``) while the registry
+    still labels it ``book_period_validated`` (or the reverse: a full-PASS verdict on a
+    registry ``data_unavailable``) is mislabelled → FAIL. The interim
+    ``validation_class`` field, when present, must also be consistent.
+
+    Gated on VALIDATION_REPORT.json presence; freshness is P43's concern.
+    """
+    vr_path = project / "VALIDATION_REPORT.json"
+    if not vr_path.exists():
+        res.add("P41", "FAIL", True,
+                "VALIDATION_REPORT.json absent — no validator verdicts to cross-check (skipped)", [])
+        return
+    try:
+        vr = json.loads(vr_path.read_text(encoding="utf-8"))
+    except Exception as ex:
+        res.add("P41", "FAIL", False, f"VALIDATION_REPORT.json parse error: {ex}", [])
+        return
+    vseries = vr.get("series") if isinstance(vr, dict) else None
+    if not isinstance(vseries, dict):
+        res.add("P41", "FAIL", True,
+                "VALIDATION_REPORT.json has no per-series 'series' map (skipped)", [])
+        return
+
+    BOOK_VALIDATED = {
+        "book_period_validated", "validated_book_and_extension",
+        "validated_book_and_extension_partial", "validated:book", "validated",
+    }
+    issues = []
+    for sid, entry in reg.get("series", {}).items():
+        v = vseries.get(sid)
+        if not isinstance(v, dict):
+            continue
+        reg_status = (entry.get("status") or "").strip()
+        vstatus = str(v.get("status") or "").strip()
+        vbp = str(v.get("book_period_status") or "").strip()
+        vclass = v.get("validation_class")
+        validator_unavailable = ("UNAVAILABLE" in vstatus.upper()) or (vbp == "data_unavailable")
+        validator_full_pass = (vstatus.upper() in ("PASS", "PASS_THEORETICAL")
+                               and not validator_unavailable)
+        reg_claims_validated = reg_status in BOOK_VALIDATED
+        reg_claims_unavailable = reg_status.startswith("data_unavailable")
+
+        if validator_unavailable and reg_claims_validated:
+            issues.append(f"{sid}: validator={vstatus or '-'}/{vbp or '-'} (data unavailable) "
+                          f"but registry status={reg_status}")
+        elif validator_full_pass and reg_claims_unavailable:
+            issues.append(f"{sid}: validator={vstatus} (full validation) "
+                          f"but registry status=data_unavailable")
+
+        if vclass:
+            vc = str(vclass).strip().lower()
+            if "unavailable" in vc and reg_claims_validated:
+                issues.append(f"{sid}: validation_class={vclass!r} (unavailable) "
+                              f"inconsistent with registry status={reg_status}")
+            elif vc in ("validated", "book_period_validated") and reg_claims_unavailable:
+                issues.append(f"{sid}: validation_class={vclass!r} inconsistent with "
+                              f"registry data_unavailable")
+
+    issues = list(dict.fromkeys(issues))
+    res.add("P41", "FAIL", not issues,
+            f"{len(issues)} status↔validator inconsistencies (unearned/mislabelled status)"
+            if issues else "all registry statuses consistent with validator verdicts",
+            issues[:10])
+
+
+# Column names a predecessor crosswalk may use for the TARGET (current) series
+# id. Projects spell this differently; the framework does not pick one house
+# style. Override with $ANU_CROSSWALK_TARGET_COLUMNS (comma-separated).
+CROSSWALK_TARGET_COLUMNS: tuple[str, ...] = tuple(
+    c.strip() for c in os.environ.get(
+        "ANU_CROSSWALK_TARGET_COLUMNS",
+        "target_id,new_series_id,successor_id").split(",")
+    if c.strip()
+)
+
+
+def _p42_crosswalk_files(mig: Path):
+    """Discover MIGRATION crosswalk maps + the AS/ES→XS migration resolver.
+
+    Returns (forward_maps, migmap) where forward_maps is a list of
+    {source_id: [(target_id, status_lower), ...]} — one per predecessor crosswalk
+    (any CSV carrying one of CROSSWALK_TARGET_COLUMNS) — and migmap is
+    {old_id: new_id} read from the ``old_id``/``new_id`` migration crosswalk.
+    """
+    forward = []
+    migmap = {}
+    for cwf in sorted(mig.glob("*.csv")):
+        try:
+            with cwf.open(encoding="utf-8-sig") as f:
+                rdr = csv.DictReader(f)
+                header = rdr.fieldnames or []
+                if "old_id" in header and "new_id" in header:
+                    for row in rdr:
+                        o = (row.get("old_id") or "").strip()
+                        n = (row.get("new_id") or "").strip()
+                        if o and n:
+                            migmap[o] = n
+                    continue
+                tgt_col = next((c for c in CROSSWALK_TARGET_COLUMNS
+                                if c in header), None)
+                if tgt_col is None:
+                    continue
+                src_col = next((c for c in header
+                                if c.endswith("_id") and c != tgt_col), None)
+                if src_col is None:
+                    continue
+                m = {}
+                for row in rdr:
+                    s = (row.get(src_col) or "").strip()
+                    t = (row.get(tgt_col) or "").strip()
+                    st = (row.get("status") or "").strip().lower()
+                    if s:
+                        m.setdefault(s, []).append((t, st))
+                if m:
+                    forward.append(m)
+        except Exception:
+            continue
+    return forward, migmap
+
+
+def check_P42_predecessor_crosswalk_bijection(project: Path, reg: dict, res: Result) -> None:
+    """predecessor_ids ↔ MIGRATION crosswalks must be bijective (FD-06 / new P42; FAIL).
+
+    P14 walked crosswalks forward only, so a swapped ``predecessor_ids`` link was
+    invisible. This check binds both directions:
+
+      * Forward — every ``predecessor_ids`` value X on series ``sid`` must be a
+        crosswalk *source* that positively maps (status mapped/confirmed, AS/ES→XS
+        resolved) to ``sid``. If X positively maps to a *different* series → SWAP.
+        If X is only linked to ``sid`` via a non-predecessor/false row → mismatch.
+      * Reverse — every crosswalk target id (migration-resolved) must exist in
+        the registry.
+
+    Gated on MIGRATION/ presence (rebuild projects only).
+    """
+    mig = project / "MIGRATION"
+    if not mig.exists():
+        res.add("P42", "FAIL", True,
+                "MIGRATION/ absent (not a rebuild project, skipped)", [])
+        return
+    forward_maps, migmap = _p42_crosswalk_files(mig)
+    if not forward_maps:
+        res.add("P42", "FAIL", True,
+                "MIGRATION/ has no predecessor crosswalk (no target-id column in "
+                f"{list(CROSSWALK_TARGET_COLUMNS)}) — skipped", [])
+        return
+
+    def resolve(x):
+        return migmap.get(x, x)
+
+    def is_positive(st):
+        st = st or ""
+        if any(b in st for b in ("false", "reject", "not_", "unmapped",
+                                 "superseded", "deprecated")):
+            return False
+        return ("mapped" in st) or ("confirmed" in st) or st == ""
+
+    # Union all forward maps: source -> (positive resolved targets, all resolved targets)
+    union = {}
+    for m in forward_maps:
+        for src, rows in m.items():
+            pos, alt = union.setdefault(src, (set(), set()))
+            for t, st in rows:
+                if not t:
+                    continue
+                alt.add(resolve(t))
+                if is_positive(st):
+                    pos.add(resolve(t))
+
+    registry_sids = set(reg.get("series", {}).keys())
+    issues = []
+
+    for sid, entry in reg.get("series", {}).items():
+        pred = entry.get("predecessor_ids") or {}
+        if not isinstance(pred, dict):
+            continue
+        for key, x in pred.items():
+            if not x or not isinstance(x, str):
+                continue
+            u = union.get(x)
+            if u is None:
+                issues.append(f"{sid}: predecessor_ids.{key}={x} is not a source in any crosswalk")
+                continue
+            pos, alt = u
+            if sid in pos:
+                continue
+            if sid in alt:
+                issues.append(f"{sid}: predecessor_ids.{key}={x} links to {sid} only via a "
+                              f"non-predecessor/false crosswalk row")
+            else:
+                issues.append(f"{sid}: predecessor_ids.{key}={x} but crosswalk maps it to "
+                              f"{sorted(alt) or ['(unmapped)']} (SWAP, not {sid})")
+
+    for m in forward_maps:
+        for src, rows in m.items():
+            for t, st in rows:
+                if t and resolve(t) not in registry_sids:
+                    issues.append(f"crosswalk {src}->{t}: target id not in registry (status={st})")
+
+    issues = list(dict.fromkeys(issues))
+    res.add("P42", "FAIL", not issues,
+            f"{len(issues)} predecessor↔crosswalk bijection break(s)" if issues
+            else "predecessor_ids and MIGRATION crosswalks are bijective",
+            issues[:10])
+
+
+def check_P43_report_freshness(project: Path, reg: dict, res: Result) -> None:
+    """VALIDATION_REPORT.json must be at least as new as the chopped CSVs it grades.
+
+    A validation report older than a regenerated chopped CSV was computed against
+    stale data → WARN. If it is ALSO older than 30 days while newer chopped output
+    exists, the gate is dangerously out of date → FAIL. New P43; FD-05 support.
+    """
+    vr_path = project / "VALIDATION_REPORT.json"
+    if not vr_path.exists():
+        res.add("P43", "WARN", True, "VALIDATION_REPORT.json absent (skipped)", [])
+        return
+    chopped_dir = project / "chopped"
+    if not chopped_dir.exists():
+        res.add("P43", "WARN", True, "chopped/ absent (skipped)", [])
+        return
+    report_dt = None
+    try:
+        vr = json.loads(vr_path.read_text(encoding="utf-8"))
+        report_dt = _to_dt(vr.get("generated_at"))
+    except Exception:
+        pass
+    if report_dt is None:
+        try:
+            report_dt = _to_dt(vr_path.stat().st_mtime)
+        except OSError:
+            report_dt = None
+    if report_dt is None:
+        res.add("P43", "WARN", False,
+                "VALIDATION_REPORT.json has no parseable generated_at and no mtime", [])
+        return
+
+    newer = []
+    for f in chopped_dir.glob("*.csv"):
+        try:
+            d = _to_dt(f.stat().st_mtime)
+        except OSError:
+            continue
+        if d and d > report_dt:
+            newer.append(f.name)
+
+    if not newer:
+        res.add("P43", "WARN", True,
+                f"VALIDATION_REPORT fresh (generated {report_dt.isoformat()} >= all chopped CSVs)",
+                [])
+        return
+
+    import datetime as _dt
+    now = _dt.datetime.now(_dt.timezone.utc).replace(tzinfo=None)
+    age_days = (now - report_dt).days
+    if age_days > 30:
+        res.add("P43", "FAIL", False,
+                f"VALIDATION_REPORT is {age_days} days old AND {len(newer)} chopped CSV(s) "
+                f"are newer — stale gate over fresh data",
+                sorted(newer)[:10])
+    else:
+        res.add("P43", "WARN", False,
+                f"VALIDATION_REPORT older than {len(newer)} chopped CSV(s) "
+                f"(report age {age_days}d ≤ 30d)",
+                sorted(newer)[:10])
+
+
+# ================= P44-P51 static hygiene (doctor v2.9, item F3) =================
+# Four static-analysis checks closing the `secret-in-tree`, `unsafe-utf8-writer`,
+# `swallowed-exception` and `dead-predecessor-path` rows of the framework gap
+# matrix.
+# P44, P48 and P50-P51 are deliberately reserved (unused) numbers so the block
+# has room to grow without renumbering.
+
+# Directory NAMES never descended into: read-only originals, vendored
+# dependencies, tool caches and bulk data. Compared case-insensitively.
+_STATIC_SKIP_DIRS = {
+    "inputs", "_snapshots", ".git", "node_modules", "venv", ".venv", "venvs",
+    ".venvs", "site-packages", "data", "__pycache__", ".mypy_cache",
+    ".pytest_cache", ".ipynb_checkpoints", ".tox", ".ruff_cache", ".eggs",
+}
+
+# Text-ish suffixes scanned by P49 (lowercase, dot included).
+_SECRET_SCAN_SUFFIXES = {
+    ".py", ".md", ".json", ".env", ".txt", ".yaml", ".yml", ".toml",
+    ".ini", ".cfg", ".sh", ".ps1", ".r",
+}
+
+# Anything larger than this is data, not code — never scanned.
+_STATIC_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _static_rel(path: Path, project: Path) -> str:
+    """Project-relative POSIX-ish path for an item line (falls back to str)."""
+    try:
+        return path.relative_to(project).as_posix()
+    except ValueError:
+        return str(path).replace("\\", "/")
+
+
+def _iter_static_files(project: Path, suffixes: set[str] | None,
+                       include_dotenv: bool = False):
+    """Yield files under `project` for the static-hygiene checks.
+
+    Prunes `_STATIC_SKIP_DIRS` (case-insensitive on the directory name) and any
+    file over `_STATIC_MAX_BYTES`. When `suffixes` is given, the file's suffix
+    must be in it; `include_dotenv` additionally admits files literally named
+    `.env*` (which have no suffix).
+    """
+    for dirpath, dirnames, filenames in os.walk(project):
+        dirnames[:] = [d for d in dirnames if d.lower() not in _STATIC_SKIP_DIRS]
+        for fn in sorted(filenames):
+            p = Path(dirpath) / fn
+            if suffixes is not None and p.suffix.lower() not in suffixes:
+                if not (include_dotenv and fn.lower().startswith(".env")):
+                    continue
+            try:
+                if p.stat().st_size > _STATIC_MAX_BYTES:
+                    continue
+            except OSError:
+                continue
+            yield p
+
+
+def _parse_py(path: Path):
+    """Parse a .py file to an AST plus its source lines. (None, []) on failure."""
+    try:
+        src = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None, []
+    try:
+        return ast.parse(src), src.splitlines()
+    except (SyntaxError, ValueError, RecursionError):
+        return None, []
+
+
+def _ast_str_consts(node) -> list[str]:
+    return [n.value for n in ast.walk(node)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def _ast_dotted(node) -> str | None:
+    """`a.b.c` for an Attribute/Name chain; None for anything else."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _stmt_parent_map(tree) -> dict:
+    """Map id(node) -> nearest enclosing ast.stmt (None at module level)."""
+    out: dict = {}
+
+    def visit(node, cur):
+        if isinstance(node, ast.stmt):
+            cur = node
+        out[id(node)] = cur
+        for ch in ast.iter_child_nodes(node):
+            visit(ch, cur)
+
+    visit(tree, None)
+    return out
+
+
+def _module_name_strings(tree) -> dict[str, str]:
+    """`NAME = "literal"` / `NAME = Path("literal")` bindings, for target naming."""
+    out: dict[str, str] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 \
+                and isinstance(n.targets[0], ast.Name):
+            vals = _ast_str_consts(n.value)
+            if vals:
+                out.setdefault(n.targets[0].id, " ".join(vals))
+    return out
+
+
+# Directory names (and the L##/P##/V##/M## filename prefix) that mark a file as
+# lying on a *data or validator* path — where a swallowed exception or a dead
+# path literal silently shrinks the truth set. `src` is included because the Anu
+# estate's loaders live there as often as in `code/`.
+_DATA_PATH_DIRS = {"code", "l_load", "p_process", "v_validate", "lib",
+                   "pipeline", "scripts", "src"}
+_STAGE_FILE_RE = re.compile(r"^(?:L|P|V|M)\d{2}")
+
+
+def _on_data_path(path: Path, project: Path) -> bool:
+    if _STAGE_FILE_RE.match(path.name):
+        return True
+    try:
+        rel = path.relative_to(project)
+    except ValueError:
+        return False
+    return any(part.lower() in _DATA_PATH_DIRS for part in rel.parts[:-1])
+
+
+# ------------------------------------------------------------------ P49 secrets
+
+# Values matching any of these are documentation placeholders, not credentials.
+_SECRET_PLACEHOLDER_MARKERS = (
+    "your_", "your-", "yourkey", "yourapi", "xxx", "changeme", "example",
+    "placeholder", "redacted", "dummy", "fakekey", "notarealkey", "insert_",
+    "replace_", "abc123", "test_key", "<", "${", "%(",
+)
+
+# (label, pattern) — group(1) is ALWAYS the candidate value, never printed whole.
+_SECRET_PATTERNS = [
+    ("FRED api key",
+     re.compile(r"(?i)(?:fred|api[_-]?key)[^\r\n]{0,48}?\b([0-9a-f]{32})\b")),
+    ("BLS api key",
+     re.compile(r"(?i)bls[^\r\n]{0,48}?\b([0-9a-f]{32})\b")),
+    # A BEA key is a 36-character UUID (8-4-4-4-12). The looser "36 alnum-dash
+    # chars" reading of the spec matched hyphenated English inside bea.gov URLs
+    # (measured against agency URLs such as
+    # `national-income-and-product-accounts`), so the shape is pinned to the
+    # UUID grammar.
+    ("BEA api key",
+     re.compile(r"(?i)bea[^\r\n]{0,48}?\b([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-"
+                r"[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\b")),
+    ("Census api key",
+     re.compile(r"(?i)(?:census|api[_-]?key)[^\r\n]{0,48}?\b([0-9a-f]{40})\b")),
+    ("JWT",
+     re.compile(r"\b(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")),
+    ("OpenAI-style sk- key",
+     re.compile(r"\b(sk-[A-Za-z0-9]{20,})")),
+    ("GitHub PAT",
+     re.compile(r"\b(ghp_[A-Za-z0-9]{30,})")),
+    ("Cloudflare token",
+     re.compile(r"\b(cfut_[A-Za-z0-9_-]{20,})")),
+    ("generic credential assignment",
+     re.compile(r"(?i)\b(?:api[_-]?key|secret|token|passw(?:or)?d)\s*[:=]\s*"
+                r"[\"']?([A-Za-z0-9_\-]{16,})")),
+]
+
+_ENV_REF_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+
+
+def _is_placeholder_secret(value: str, line: str) -> bool:
+    """True when a regex hit is a placeholder / env reference, not a live value."""
+    v = value.strip()
+    if len(v) < 8 or len(set(v)) <= 2:          # all-same-char and friends
+        return True
+    low = v.lower()
+    if any(m in low for m in _SECRET_PLACEHOLDER_MARKERS):
+        return True
+    if _ENV_REF_RE.match(v):                     # FRED_API_KEY — a name, not a value
+        return True
+    # Templating / env indirection anywhere on the line.
+    if any(t in line for t in ("${", "%(", "{{", "os.environ", "os.getenv",
+                               "getenv(", "process.env", "Env:", "$env:")):
+        return True
+    return False
+
+
+def check_P49_no_secrets(project: Path, reg: dict, res: Result) -> None:
+    """No credential VALUES anywhere in the project tree (FAIL).
+
+    Scans every text-ish file (see `_SECRET_SCAN_SUFFIXES`, plus `.env*`) under
+    the project, skipping vendored/cache/input directories and files > 2 MB, for
+    provider-specific key shapes and generic `key/secret/token/password =`
+    assignments whose value is not a placeholder or an env reference.
+
+    The value is NEVER printed: items carry `path:line`, the pattern label and
+    the first 4 characters only. Closes FRAMEWORK_GAP_MATRIX `secret-in-tree`.
+    """
+    hits: list[str] = []
+    seen: set[str] = set()
+    scanned = 0
+    for f in _iter_static_files(project, _SECRET_SCAN_SUFFIXES, include_dotenv=True):
+        try:
+            text = f.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        scanned += 1
+        rel = _static_rel(f, project)
+        for i, line in enumerate(text.splitlines(), 1):
+            if len(line) > 4000:
+                line = line[:4000]
+            for label, pat in _SECRET_PATTERNS:
+                m = pat.search(line)
+                if not m:
+                    continue
+                val = m.group(1)
+                if _is_placeholder_secret(val, line):
+                    continue
+                item = f"{rel}:{i} — {label}, value first4={val[:4]}…"
+                if item not in seen:
+                    seen.add(item)
+                    hits.append(item)
+                break  # one finding per line is enough to surface the file
+    if not scanned:
+        res.add("P49", "FAIL", True, "no scannable files", [])
+        return
+    res.add("P49", "FAIL", not hits,
+            f"{len(hits)} credential value(s) found in {scanned} scanned files "
+            f"(values redacted)" if hits
+            else f"no credential values in {scanned} scanned files",
+            hits[:10])
+
+
+# ------------------------------------------------------------- P47 utf8 writers
+
+# Lowercase markers: a writer whose target names one of these writes a
+# framework-canonical artifact, so an encoding defect there is FAIL, not WARN.
+_UTF8_CRITICAL_MARKERS = (
+    "series_registry", "manifest", "data_dictionary", "ledger",
+    "pipeline_state", "divergence_register", "subseries_metadata",
+)
+
+
+def _utf8_unsafe_calls(tree):
+    """Yield (lineno, construct, call_node) for every unsafe writer construct."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        # json.dump(...) / json.dumps(...) without ensure_ascii=False
+        if (isinstance(fn, ast.Attribute) and fn.attr in ("dump", "dumps")
+                and isinstance(fn.value, ast.Name) and fn.value.id == "json"):
+            ea = next((k.value for k in node.keywords if k.arg == "ensure_ascii"), None)
+            if not (isinstance(ea, ast.Constant) and ea.value is False):
+                yield (node.lineno,
+                       f"json.{fn.attr}(...) without ensure_ascii=False", node)
+            continue
+        # open(..., "w"/"a"/"wt"/"at") without encoding=
+        if isinstance(fn, ast.Name) and fn.id == "open":
+            mode = None
+            if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) \
+                    and isinstance(node.args[1].value, str):
+                mode = node.args[1].value
+            for k in node.keywords:
+                if k.arg == "mode" and isinstance(k.value, ast.Constant) \
+                        and isinstance(k.value.value, str):
+                    mode = k.value.value
+            if mode and ("w" in mode or "a" in mode) and "b" not in mode:
+                if not any(k.arg == "encoding" for k in node.keywords):
+                    yield (node.lineno,
+                           f'open(..., "{mode}") without encoding=', node)
+            continue
+        # <Path>.write_text(...) without encoding=
+        if isinstance(fn, ast.Attribute) and fn.attr == "write_text":
+            if not any(k.arg == "encoding" for k in node.keywords):
+                yield (node.lineno, ".write_text(...) without encoding=", node)
+
+
+def _utf8_target_is_critical(call, stmt, names: dict[str, str]) -> bool:
+    """True when the writer's target names a registry/manifest-class artifact."""
+    pool = list(_ast_str_consts(call))
+    if stmt is not None:
+        pool += _ast_str_consts(stmt)
+    for n in ast.walk(call):
+        if isinstance(n, ast.Name) and n.id in names:
+            pool.append(names[n.id])
+        if isinstance(n, ast.Name):
+            pool.append(n.id)
+    blob = " ".join(pool).lower()
+    return any(m in blob for m in _UTF8_CRITICAL_MARKERS)
+
+
+def check_P47_utf8_writers(project: Path, reg: dict, res: Result) -> None:
+    """Writers are UTF-8-safe (FAIL on registry/manifest targets, WARN elsewhere).
+
+    AST scan of every `.py` under the project for the three constructs that
+    produce mojibake or a cp1252 crash on Windows: `json.dump(s)` without
+    `ensure_ascii=False`, `open(..., "w"/"a")` without `encoding=`, and
+    `Path.write_text()` without `encoding=`. Closes FRAMEWORK_GAP_MATRIX
+    `unsafe-utf8-writer`.
+    """
+    fail_items: list[str] = []
+    warn_items: list[str] = []
+    files = 0
+    for f in _iter_static_files(project, {".py"}):
+        tree, _lines = _parse_py(f)
+        if tree is None:
+            continue
+        files += 1
+        names = _module_name_strings(tree)
+        parents = _stmt_parent_map(tree)
+        rel = _static_rel(f, project)
+        for lineno, construct, call in _utf8_unsafe_calls(tree):
+            item = f"{rel}:{lineno} — {construct}"
+            if _utf8_target_is_critical(call, parents.get(id(call)), names):
+                fail_items.append(item)
+            else:
+                warn_items.append(item)
+    if not files:
+        res.add("P47", "WARN", True, "no code files", [])
+        return
+    if fail_items:
+        res.add("P47", "FAIL", False,
+                f"{len(fail_items)} unsafe writer(s) on registry/manifest artifacts"
+                + (f" (+{len(warn_items)} elsewhere)" if warn_items else ""),
+                (fail_items + [f"(WARN) {w}" for w in warn_items])[:10])
+    elif warn_items:
+        res.add("P47", "WARN", False,
+                f"{len(warn_items)} writer(s) without an explicit encoding "
+                f"(none on registry/manifest artifacts)",
+                warn_items[:10])
+    else:
+        res.add("P47", "WARN", True,
+                f"all writers in {files} code files declare UTF-8-safe encoding", [])
+
+
+# -------------------------------------------------------- P46 silent exceptions
+
+_LOGGER_ROOTS = {"logging", "logger", "log", "_log", "LOG", "LOGGER", "warnings"}
+
+
+def _silent_stmt_kind(st) -> str | None:
+    """Body-kind label for a statement that swallows, else None."""
+    if isinstance(st, ast.Pass):
+        return "pass"
+    if isinstance(st, ast.Continue):
+        return "continue"
+    if isinstance(st, ast.Return) and (
+            st.value is None
+            or (isinstance(st.value, ast.Constant) and st.value.value is None)):
+        return "return None"
+    if isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
+        dotted = _ast_dotted(st.value.func)
+        if dotted == "print":
+            return "print-only"
+        if dotted:
+            segs = dotted.split(".")
+            if segs[0] in _LOGGER_ROOTS or (len(segs) > 1 and segs[-2] in _LOGGER_ROOTS):
+                return f"{dotted}()-only"
+    return None
+
+
+def check_P46_no_silent_except(project: Path, reg: dict, res: Result) -> None:
+    """No silently-swallowed exceptions (FAIL on data/validator paths, else WARN).
+
+    AST scan for `except` handlers whose body consists ONLY of
+    pass / continue / bare-or-None return / print-or-log calls — i.e. the read
+    failed and the pipeline carried on with a silently shrunken truth set. A
+    bare `except:` with such a body is always FAIL. Closes FRAMEWORK_GAP_MATRIX
+    `swallowed-exception`.
+    """
+    fail_items: list[str] = []
+    warn_items: list[str] = []
+    files = 0
+    for f in _iter_static_files(project, {".py"}):
+        tree, _lines = _parse_py(f)
+        if tree is None:
+            continue
+        files += 1
+        rel = _static_rel(f, project)
+        on_data = _on_data_path(f, project)
+        for h in ast.walk(tree):
+            if not isinstance(h, ast.ExceptHandler):
+                continue
+            kinds = [_silent_stmt_kind(s) for s in h.body]
+            if not kinds or any(k is None for k in kinds):
+                continue
+            bare = h.type is None
+            if bare:
+                etype = "bare"
+            elif isinstance(h.type, ast.Tuple):
+                etype = "(" + ", ".join(
+                    _ast_dotted(e) or "?" for e in h.type.elts) + ")"
+            else:
+                etype = _ast_dotted(h.type) or "?"
+            body = "/".join(dict.fromkeys(kinds))
+            item = f"{rel}:{h.lineno} — except {etype}: {body}"
+            if on_data or bare:
+                fail_items.append(item)
+            else:
+                warn_items.append(item)
+    if not files:
+        res.add("P46", "WARN", True, "no code files", [])
+        return
+    if fail_items:
+        res.add("P46", "FAIL", False,
+                f"{len(fail_items)} silently-swallowed exception(s) on data/validator "
+                f"paths or bare except"
+                + (f" (+{len(warn_items)} elsewhere)" if warn_items else ""),
+                (fail_items + [f"(WARN) {w}" for w in warn_items])[:10])
+    elif warn_items:
+        res.add("P46", "WARN", False,
+                f"{len(warn_items)} silently-swallowed exception(s) off the "
+                f"data/validator paths",
+                warn_items[:10])
+    else:
+        res.add("P46", "WARN", True,
+                f"no silently-swallowed exceptions in {files} code files", [])
+
+
+# ------------------------------------------------------------- P45 path literals
+
+# Project roots that were archived or renamed — live code must not read them.
+#
+# This list is INSTALLATION-SPECIFIC and therefore EMPTY by default: the names
+# of an organization's retired projects are not framework knowledge. Populate it
+# per run with `--archived-roots OLD1,OLD2` (or by setting
+# $ANU_ARCHIVED_ROOTS to the same comma-separated form). With an empty list P45
+# still runs its second half — absolute / workspace-rooted literals on
+# data/validator paths that do not resolve on disk WARN.
+ARCHIVED_ROOTS: tuple[str, ...] = tuple(
+    r.strip() for r in os.environ.get("ANU_ARCHIVED_ROOTS", "").split(",")
+    if r.strip()
+)
+
+# Directory segments that mark a literal as workspace-rooted (i.e. relative to
+# the tree above the project, not to the project itself). Configurable for the
+# same reason ARCHIVED_ROOTS is: layouts differ between installations.
+WORKSPACE_ROOT_SEGMENTS: tuple[str, ...] = tuple(
+    s.strip().strip("/") for s in os.environ.get(
+        "ANU_WORKSPACE_ROOT_SEGMENTS", "projects,workspace").split(",")
+    if s.strip().strip("/")
+)
+
+# Directory names that hold a set of sibling projects. Used to decide where a
+# project root ends and a nested module begins (P48/P50/P51).
+PROJECT_CONTAINER_DIRS: tuple[str, ...] = tuple(
+    s.strip().strip("/").lower() for s in os.environ.get(
+        "ANU_PROJECT_CONTAINER_DIRS", "projects").split(",")
+    if s.strip().strip("/")
+)
+
+_PATHISH_LITERAL_RE = re.compile(
+    r"^[A-Za-z]:[\\/]|(?<![A-Za-z0-9_])(?:" +
+    "|".join(re.escape(s) for s in WORKSPACE_ROOT_SEGMENTS) +
+    r")[\\/]", re.IGNORECASE)
+_ABS_LITERAL_RE = re.compile(r"^[A-Za-z]:/")
+_URLISH_NAME_RE = re.compile(r"(?i).*(?:_URL|_DOC[A-Z_]*)$")
+
+
+def _workspace_root(project: Path) -> Path:
+    """The tree a workspace-rooted literal is resolved against.
+
+    Walk up from the audited project to the nearest repository boundary
+    (a directory containing `.git`); fall back to the project's own parent.
+    Nothing outside the audited tree is ever assumed to exist.
+    """
+    cur = project.resolve()
+    for anc in [cur, *cur.parents]:
+        if (anc / ".git").exists():
+            return anc
+    return cur.parent if cur.parent != cur else cur
+
+
+def _literal_lineno(node, lines: list[str], needle: str) -> int:
+    """Line of `needle` inside a (possibly multi-line) string constant."""
+    start = getattr(node, "lineno", 1)
+    end = getattr(node, "end_lineno", start) or start
+    low = needle.lower()
+    for i in range(start, min(end, len(lines)) + 1):
+        if low in lines[i - 1].lower():
+            return i
+    return start
+
+
+def _docstring_const_ids(tree) -> set[int]:
+    out: set[int] = set()
+    for n in ast.walk(tree):
+        body = getattr(n, "body", None)
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
+                          ast.ClassDef)) and body:
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) \
+                    and isinstance(first.value.value, str):
+                out.add(id(first.value))
+    return out
+
+
+def check_P45_path_literals_resolve(project: Path, reg: dict, res: Result) -> None:
+    """Path literals in code resolve (FAIL for archived roots, WARN if missing).
+
+    Every string constant in a `.py` file that looks like a path (drive-absolute,
+    or containing one of the configured workspace-root segments) is tested
+    against `ARCHIVED_ROOTS` — a hit is a dead-predecessor path and FAILs
+    wherever it appears, docstrings included. `ARCHIVED_ROOTS` is empty by
+    default; supply it with `--archived-roots OLD1,OLD2`. Otherwise, on
+    data/validator paths only, an absolute or workspace-rooted literal that does
+    not exist on disk WARNs, unless the enclosing statement reads an environment
+    variable or the literal binds a `*_URL` / `*_DOC*` name. Closes the
+    framework gap `dead-predecessor-path`.
+    """
+    ws = _workspace_root(project)
+    fail_items: list[str] = []
+    warn_items: list[str] = []
+    seen: set[str] = set()
+    files = 0
+    for f in _iter_static_files(project, {".py"}):
+        tree, lines = _parse_py(f)
+        if tree is None:
+            continue
+        files += 1
+        rel = _static_rel(f, project)
+        on_data = _on_data_path(f, project)
+        parents = _stmt_parent_map(tree)
+        docstrings = _docstring_const_ids(tree)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            lit = node.value
+            if len(lit) > 400 or not _PATHISH_LITERAL_RE.search(lit):
+                continue
+            norm = lit.replace("\\", "/")
+            low = norm.lower()
+
+            archived = next(
+                (r for r in ARCHIVED_ROOTS
+                 if f"/{r.lower()}/" in low or low.endswith(f"/{r.lower()}")),
+                None)
+            if archived:
+                ln = _literal_lineno(node, lines, archived)
+                item = f"{rel}:{ln} — {norm[:90]} (archived root {archived})"
+                if item not in seen:
+                    seen.add(item)
+                    fail_items.append(item)
+                continue
+
+            if not on_data or id(node) in docstrings:
+                continue
+            if any(ch in lit for ch in "{}*?%$") or lit.startswith(
+                    ("http://", "https://", "ftp://")):
+                continue
+            stmt = parents.get(id(node))
+            if stmt is not None:
+                stmt_names = {_ast_dotted(n) or ""
+                              for n in ast.walk(stmt) if isinstance(n, ast.Attribute)}
+                stmt_names |= {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+                if any("environ" in s or "getenv" in s for s in stmt_names):
+                    continue
+                if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    tgts = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+                    if any(isinstance(t, ast.Name) and _URLISH_NAME_RE.match(t.id)
+                           for t in tgts):
+                        continue
+            if _ABS_LITERAL_RE.match(norm):
+                cand = Path(norm)
+            elif norm.split("/", 1)[0].lower() in {
+                    s.lower() for s in WORKSPACE_ROOT_SEGMENTS}:
+                cand = ws / norm
+            else:
+                continue
+            try:
+                exists = cand.exists()
+            except OSError:
+                exists = True
+            if not exists:
+                item = f"{rel}:{node.lineno} — {norm[:90]} (missing)"
+                if item not in seen:
+                    seen.add(item)
+                    warn_items.append(item)
+
+    if not files:
+        res.add("P45", "WARN", True, "no code files", [])
+        return
+    if fail_items:
+        res.add("P45", "FAIL", False,
+                f"{len(fail_items)} path literal(s) naming an archived/renamed "
+                f"project root"
+                + (f" (+{len(warn_items)} unresolvable)" if warn_items else ""),
+                (fail_items + [f"(WARN) {w}" for w in warn_items])[:10])
+    elif warn_items:
+        res.add("P45", "WARN", False,
+                f"{len(warn_items)} path literal(s) on data/validator paths that do "
+                f"not resolve on disk",
+                warn_items[:10])
+    else:
+        res.add("P45", "WARN", True,
+                f"all path literals in {files} code files resolve "
+                f"(no archived project roots)", [])
+
+
+# ==================================================================== item F4
+# Registry-truth checks (doctor v2.10): P06b, P29b, P44, P09b.
+#
+# Where the F3 block audits *code hygiene*, this block audits whether the
+# registry tells the truth about the data the project actually ships. All four
+# checks are dialect-agnostic (they read `reg["series"]` AFTER
+# `normalize_registry()`, so a list-form registry is audited exactly like a
+# dict-form one) and all four degrade to a WARN item — never a crash and never
+# a silent PASS — when the shipped data cannot be located or parsed.
+#
+# Evidence: the framework gap matrix rows `status-taxonomy` (P06b),
+# `coverage-claim-vs-data` (P29b), `label-vs-value` (P44),
+# `fabricated-or-random-data` (P09b).
+
+# ------------------------------------------------ shared data locator/reader
+
+_DATA_MAX_BYTES = 64 * 1024 * 1024      # larger than this = unverifiable, not read
+_DATA_SUFFIXES = (".csv", ".parquet", ".xlsx", ".xls")
+
+# A column whose header matches this is the time axis.
+_AXIS_HEADER_RE = re.compile(
+    r"(?i)^\s*(year|yr|years|date|dates|period|periods|obs|obs_date|obs_period|"
+    r"observation|observation_date|time|time_period|quarter|month)\s*$")
+
+# A column whose header matches this carries the observation values (preferred
+# over "every numeric column" when present — long-form agency caches put many
+# unrelated numeric codes in neighbouring columns).
+_VALUE_HEADER_RE = re.compile(r"(?i)^\s*(value|values|obs_value|observation_value)\s*$")
+
+_YEAR_IN_TEXT_RE = re.compile(r"(1[5-9]\d{2}|20\d{2}|21\d{2})")
+
+
+class _Tab:
+    """A parsed tabular file: the time axis (as years) plus the value pool."""
+
+    __slots__ = ("path", "headers", "years", "values", "note")
+
+    def __init__(self, path: Path, headers: list[str], years: list[int],
+                 values: list[float], note: str = "") -> None:
+        self.path = path
+        self.headers = headers
+        self.years = years
+        self.values = values
+        self.note = note
+
+
+# (str(path), size, mtime_ns) -> _Tab | None. Parsing is idempotent and a single
+# doctor run reads the same shared source file for many series.
+_TAB_CACHE: dict[tuple, "_Tab | None"] = {}
+
+
+def _as_year(v) -> int | None:
+    """Coerce a cell to a 4-digit calendar year; None when it is not one."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        try:
+            n = int(v)
+        except (ValueError, OverflowError):
+            return None
+        return n if 1500 <= n <= 2199 else None
+    if isinstance(v, str):
+        s = v.strip()
+        if not s:
+            return None
+        m = _YEAR_IN_TEXT_RE.search(s)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _as_float(v) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        f = float(v)
+        return None if f != f else f            # NaN is "no observation"
+    if isinstance(v, str):
+        s = v.strip().replace(",", "")
+        if not s or s.lower() in ("na", "nan", "n/a", "none", "null", "-", ".", ".."):
+            return None
+        if s.endswith("%"):
+            s = s[:-1]
+        try:
+            f = float(s)
+        except ValueError:
+            return None
+        return None if f != f else f
+    return None
+
+
+def _looks_like_header(row: list) -> bool:
+    return any(isinstance(c, str) and _AXIS_HEADER_RE.match(c) for c in row)
+
+
+def _rows_to_tab(path: Path, headers: list, rows: list) -> "_Tab":
+    """Build a _Tab from a header row plus data rows (axis + value pool)."""
+    hdrs = [str(h) if h is not None else "" for h in headers]
+    axis_i = next((i for i, h in enumerate(hdrs) if _AXIS_HEADER_RE.match(h)), 0)
+    val_cols = [i for i, h in enumerate(hdrs) if _VALUE_HEADER_RE.match(h)]
+    if not val_cols:
+        val_cols = [i for i in range(len(hdrs)) if i != axis_i]
+    years: list[int] = []
+    values: list[float] = []
+    for row in rows:
+        if not row:
+            continue
+        if axis_i < len(row):
+            y = _as_year(row[axis_i])
+            if y is not None:
+                years.append(y)
+        for i in val_cols:
+            if i < len(row):
+                f = _as_float(row[i])
+                if f is not None:
+                    values.append(f)
+    return _Tab(path, hdrs, years, values)
+
+
+def _read_tabular(path: Path) -> "_Tab | None":
+    """Parse a shipped data file. None when it cannot be read or is too large.
+
+    CSV is read with the stdlib `csv` module (so the check works with no third
+    party dependency); parquet/xlsx go through pandas when it is importable and
+    are reported unverifiable when it is not. The Anu Chopped wide form (row 1
+    metadata strings, row 2 column IDs) is detected and its row 2 used as the
+    header, exactly as P29 does for `chopped/<sid>.csv`.
+    """
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key in _TAB_CACHE:
+        return _TAB_CACHE[key]
+    tab: _Tab | None = None
+    if st.st_size > _DATA_MAX_BYTES:
+        _TAB_CACHE[key] = None
+        return None
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".csv":
+            with path.open(encoding="utf-8", errors="replace", newline="") as fh:
+                rows = list(csv.reader(fh))
+            if rows:
+                headers, data = rows[0], rows[1:]
+                if not _looks_like_header(headers) and len(rows) > 1 \
+                        and _looks_like_header(rows[1]):
+                    headers, data = rows[1], rows[2:]
+                tab = _rows_to_tab(path, headers, data)
+        elif suffix in (".parquet", ".xlsx", ".xls"):
+            try:
+                import pandas as _pd          # noqa: PLC0415 — optional dependency
+            except ImportError:
+                _TAB_CACHE[key] = None
+                return None
+            df = (_pd.read_parquet(path) if suffix == ".parquet"
+                  else _pd.read_excel(path))
+            tab = _rows_to_tab(path, list(df.columns),
+                               df.itertuples(index=False, name=None))
+    except Exception:                          # noqa: BLE001 — unreadable = unverifiable
+        tab = None
+    _TAB_CACHE[key] = tab
+    return tab
+
+
+def _resolve_declared(project: Path, rel: str) -> Path | None:
+    """Resolve a registry-declared data path against the usual roots."""
+    rel = rel.strip().replace("\\", "/")
+    if not rel:
+        return None
+    p = Path(rel)
+    if p.is_absolute():
+        return p if p.is_file() else None
+    roots = [project, project.parent, project.parent.parent]
+    for root in roots:
+        try:
+            cand = root / p
+        except (TypeError, ValueError):
+            continue
+        if cand.is_file():
+            return cand
+    return None
+
+
+# Registry keys naming the data a series SHIPS (preferred).
+_DECLARED_PATH_KEYS = ("file_path", "output_file", "data_file", "csv_path",
+                       "chopped_file", "output_path")
+# Keys naming the data a series READS. A last resort — the shipped slice is the
+# right object to audit — but for the estate's several loader-only registries
+# it is the only file the registry names at all, and auditing it beats
+# reporting the whole project unverifiable.
+_INPUT_PATH_KEYS = ("input_file", "source_file", "raw_file")
+
+
+def _locate_series_data(project: Path, sid: str, entry: dict) -> Path | None:
+    """The data file a series actually ships, or None.
+
+    Search order: the registry's own declared output path (`file_path` /
+    `output_file` / `construction.output_file` …), then the chopped locations
+    the estate uses (including nested chopped trees), then a published web
+    slice, then — last — a declared INPUT file.
+    """
+    def _from_keys(block: dict, keys: tuple[str, ...]) -> Path | None:
+        for key in keys:
+            v = block.get(key)
+            if isinstance(v, str) and v.strip():
+                hit = _resolve_declared(project, v)
+                if hit is not None:
+                    return hit
+        return None
+
+    con = entry.get("construction")
+    con = con if isinstance(con, dict) else {}
+    for block in (entry, con):
+        hit = _from_keys(block, _DECLARED_PATH_KEYS)
+        if hit is not None:
+            return hit
+    if sid:
+        flat = [
+            project / "data" / "final-data" / "chopped",
+            project / "ANU_REPLICATOR" / "data" / "final-data" / "chopped",
+            project / "chopped",
+            project / "data" / "chopped",
+        ]
+        for d in flat:
+            if d.is_dir():
+                for hit in sorted(d.glob(f"{sid}*.csv")):
+                    if hit.is_file():
+                        return hit
+        for d in flat:                       # nested chopped trees
+            if d.is_dir():
+                for hit in sorted(d.glob(f"*/{sid}*.csv")):
+                    if hit.is_file():
+                        return hit
+        for outroot in (project / "Outputs", project.parent / "Outputs"):
+            if not outroot.is_dir():
+                continue
+            for web in sorted(outroot.glob("*_Web_v*")):
+                d = web / "data"
+                if d.is_dir():
+                    for hit in sorted(d.glob(f"{sid}*.csv")):
+                        if hit.is_file():
+                            return hit
+    for block in (entry, con):
+        hit = _from_keys(block, _INPUT_PATH_KEYS)
+        if hit is not None:
+            return hit
+    return None
+
+
+# ------------------------------------------------------- P06b status taxonomy
+
+# The canonical status enum, transcribed from the Status Taxonomy table in
+# `.claude/skills/anu-ingestion/SKILL.md` (v5.4) lines 173-188, plus the
+# `retired[:reason]` contract at lines 205-223. `{...}` marks a required
+# lowercase parameter; `[:reason]` marks an optional one. THIS list is the
+# spec; P06's `VALID_STATUS_RE` is the older, looser shape gate and is
+# deliberately left untouched.
+#
+# `partial:{reason}` is the one entry with no v5.4 table row of its own: it is
+# accepted by `VALID_STATUS_RE` and is the generic form of the table's
+# `book_period_partial:{reason}`, so it is admitted rather than FAILed here.
+CANONICAL_STATUS_V54 = (
+    "data_unavailable",                       # SKILL.md v5.4 line 175
+    "data_available",                         # line 176
+    "loaded",                                 # line 177
+    "book_period_validated",                  # line 178
+    "book_period_partial:{reason}",           # line 179
+    "theoretical_validated",                  # line 180
+    "extension_only_validated",               # line 181
+    "validated_book_and_extension",           # line 182
+    "validated_book_and_extension_partial",   # line 183
+    "study_complete",                         # line 184
+    "benchmark_only_matrix_derived",          # line 185
+    "extension_methodology_documented",       # line 186
+    "pending:{dependency}",                   # line 187
+    "retired[:reason]",                       # line 188 (contract at 205-223)
+    "partial:{reason}",                       # generic partial (VALID_STATUS_RE)
+)
+
+
+def _status_form_pattern(form: str) -> str:
+    # The `{...}` parameter is a free lowercase-ish token in the spec; the
+    # character class is a deliberate superset of P06's `[a-z_0-9]+` so that a
+    # dependency named after a series id (`pending:S001`) is not FAILed here on
+    # a shape technicality P06 itself would have caught.
+    param = r"[A-Za-z0-9_.-]+"
+    if form.endswith("[:reason]"):
+        return re.escape(form[: -len("[:reason]")]) + rf"(?::{param})?"
+    if ":{" in form:
+        return re.escape(form.split(":", 1)[0]) + rf":{param}"
+    return re.escape(form)
+
+
+CANONICAL_STATUS_V54_RE = re.compile(
+    "^(?:" + "|".join(_status_form_pattern(f) for f in CANONICAL_STATUS_V54) + ")$")
+
+# `validated:<scope>` colon forms are accepted by P06's regex but have NO row in
+# the v5.4 Status Taxonomy table; each maps onto a table row.
+_VALIDATED_SCOPE_MIGRATION = {
+    "book_period": "book_period_validated",
+    "book_and_extension": "validated_book_and_extension",
+    "theoretical": "theoretical_validated",
+    "extension_only": "extension_only_validated",
+    "study": "study_complete",
+}
+
+
+def _status_migration_hint(status: str) -> str | None:
+    """Canonical v5.4 replacement for a legacy-but-P06-accepted status string."""
+    if status == "validated":
+        return ("a scoped v5.4 status (book_period_validated / "
+                "theoretical_validated / extension_only_validated / "
+                "validated_book_and_extension)")
+    if status.startswith("validated:"):
+        scope = status.split(":", 1)[1]
+        target = _VALIDATED_SCOPE_MIGRATION.get(scope)
+        return target or (
+            f"a v5.4 table row (no canonical form for scope {scope!r}; pick "
+            f"book_period_validated / theoretical_validated / "
+            f"extension_only_validated per validation_class)")
+    if re.match(r"^book_period_partial_[0-9_]+$", status):
+        return f"book_period_partial:{status[len('book_period_partial_'):]}"
+    if re.match(r"^pending_[a-z_]+$", status):
+        return f"pending:{status[len('pending_'):]}"
+    return None
+
+
+def check_P06b_status_taxonomy_estate(project: Path, reg: dict, res: Result) -> None:
+    """Every status is an anu-ingestion v5.4 taxonomy value (FAIL/WARN).
+
+    Unlike P06 (a shape gate whose regex still admits legacy forms and which
+    historically only ran on dialect-A registries), P06b tests the status
+    against `CANONICAL_STATUS_V54` on EVERY registry dialect:
+
+      * status absent on a `publish:true` (or publish-absent) series -> FAIL
+      * status not in the v5.4 taxonomy and with no known migration -> FAIL
+      * a legacy string P06 still accepts (`validated:<scope>` colon forms,
+        `book_period_partial_<digits>`, `pending_<dep>`) -> WARN naming the
+        canonical replacement
+      * a prohibited synthetic/estimated status -> FAIL
+
+    Closes FRAMEWORK_GAP_MATRIX `status-taxonomy` (91 findings, 7 projects).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    series = reg.get("series", {})
+    for sid, entry in series.items():
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        publish = entry.get("publish")
+        if not isinstance(status, str) or not status.strip():
+            if publish is False:
+                warns.append(f"{sid}: status absent (publish:false)")
+            else:
+                fails.append(f"{sid}: status absent on a publish="
+                             f"{'true' if publish is True else 'absent'} series")
+            continue
+        s = status.strip()
+        if s in PROHIBITED_STATUS:
+            fails.append(f"{sid}: status={s!r} is a prohibited synthetic/estimated marker")
+            continue
+        if CANONICAL_STATUS_V54_RE.match(s):
+            continue
+        hint = _status_migration_hint(s)
+        if hint:
+            warns.append(f"{sid}: status={s!r} is legacy — migrate to {hint} "
+                         f"(anu-ingestion v5.4 Status Taxonomy)")
+        else:
+            fails.append(f"{sid}: status={s!r} is not in the anu-ingestion v5.4 "
+                         f"status taxonomy")
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    if ok:
+        detail = (f"all {len(series)} statuses are anu-ingestion v5.4 taxonomy values"
+                  if series else "registry declares no series")
+    else:
+        detail = (f"{len(fails)} non-taxonomy/absent status(es), "
+                  f"{len(warns)} legacy status(es) across {len(series)} series")
+    res.add("P06b", severity, ok, detail, fails + warns)
+
+
+# ------------------------------------------------- P29b coverage, all dialects
+
+_FREQ_YEARS = {
+    "annual": 1.0, "yearly": 1.0, "a": 1.0, "y": 1.0,
+    "quarterly": 0.25, "q": 0.25,
+    "monthly": 1 / 12, "m": 1 / 12,
+    "weekly": 1 / 52, "w": 1 / 52,
+    "daily": 1 / 365, "d": 1 / 365,
+}
+
+
+def _freq_tolerance_years(entry: dict) -> float:
+    """One declared period expressed in years, floored at 1.
+
+    The compared axis is year-granular (the doctor reads calendar years out of
+    the shipped file), so a sub-annual period cannot buy a tighter bound than
+    one year — the floor keeps a quarterly series from FAILing on a rounding
+    artefact.
+    """
+    f = entry.get("frequency")
+    if isinstance(f, str):
+        return max(_FREQ_YEARS.get(f.strip().lower(), 1.0), 1.0)
+    return 1.0
+
+
+def _window_from_pair(a, b) -> tuple[int, int] | None:
+    ya, yb = _as_year(a), _as_year(b)
+    if ya is None or yb is None:
+        return None
+    return (min(ya, yb), max(ya, yb))
+
+
+def _window_from_value(v) -> tuple[int, int] | None:
+    """A coverage window from a [a, b] pair or an 'a-b' / 'a–b' string."""
+    if isinstance(v, (list, tuple)) and len(v) == 2:
+        return _window_from_pair(v[0], v[1])
+    if isinstance(v, str):
+        yrs = _YEAR_IN_TEXT_RE.findall(v)
+        if len(yrs) >= 2:
+            return _window_from_pair(yrs[0], yrs[-1])
+    if isinstance(v, dict):
+        for lo_k, hi_k in (("start", "end"),
+                           ("first_observation", "last_real_observation"),
+                           ("first_observation", "last_observation"),
+                           ("from", "to"), ("min", "max")):
+            if lo_k in v and hi_k in v:
+                w = _window_from_pair(v.get(lo_k), v.get(hi_k))
+                if w:
+                    return w
+    return None
+
+
+def _declared_windows(entry: dict) -> list[tuple[str, tuple[int, int]]]:
+    """Every coverage window a registry entry declares, with its field label."""
+    out: list[tuple[str, tuple[int, int]]] = []
+    for field in ("year_range", "coverage", "book_period", "extension_period",
+                  "year_range_book", "period"):
+        if field in entry:
+            w = _window_from_value(entry.get(field))
+            if w:
+                out.append((field, w))
+    for lo_k, hi_k in (("observation_start", "observation_end"),
+                       ("start_year", "end_year"),
+                       ("first_year", "last_year")):
+        w = _window_from_pair(entry.get(lo_k), entry.get(hi_k))
+        if w:
+            out.append((f"{lo_k}/{hi_k.split('_')[-1]}", w))
+    subs = entry.get("subseries")
+    if isinstance(subs, dict):
+        for sub_id, meta in subs.items():
+            if not isinstance(meta, dict):
+                continue
+            for field in ("period", "year_range", "coverage"):
+                if field in meta:
+                    sw = _window_from_value(meta.get(field))
+                    if sw:
+                        out.append((f"subseries[{sub_id}].{field}", sw))
+                        break
+    return out
+
+
+def check_P29b_coverage_all_dialects(project: Path, reg: dict, res: Result) -> None:
+    """Every declared coverage window is backed by the shipped data (FAIL/WARN).
+
+    P29 compares `year_range` against `chopped/<sid>.csv` only, in dialect A.
+    P29b collects EVERY declared window — `year_range`, `coverage{start,end}`,
+    `coverage{first_observation,last_real_observation}`,
+    `observation_start`/`observation_end`, `book_period`, `extension_period`
+    and per-subseries `period` — locates the data the series actually ships
+    (declared `file_path`/`output_file`, the chopped trees, or a published web
+    slice) and FAILs when a declared bound lies outside the data by more than
+    one declared period.
+
+    Data that cannot be located or parsed yields a WARN item naming the series,
+    never a silent PASS. `data_unavailable` / `retired*` series (no data by
+    contract) and `theoretical` series (whose `year_range` may be an
+    output-level axis, SKILL.md v5.3 line 198) are exempt.
+
+    Closes FRAMEWORK_GAP_MATRIX `coverage-claim-vs-data` (162 findings).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    checked = 0
+    for sid, entry in reg.get("series", {}).items():
+        if not isinstance(entry, dict):
+            continue
+        status = (entry.get("status") or "").strip()
+        if status.startswith(("data_unavailable", "retired")):
+            continue
+        if entry.get("content_type") == "theoretical":
+            continue
+        windows = _declared_windows(entry)
+        if not windows:
+            continue
+        path = _locate_series_data(project, sid, entry)
+        if path is None:
+            warns.append(f"{sid}: coverage unverifiable (no data file found)")
+            continue
+        rel = _static_rel(path, project)
+        tab = _read_tabular(path)
+        if tab is None:
+            warns.append(f"{sid}: coverage unverifiable (unreadable/oversized {rel})")
+            continue
+        if not tab.years:
+            warns.append(f"{sid}: coverage unverifiable (no year/date column in {rel})")
+            continue
+        dmin, dmax = min(tab.years), max(tab.years)
+        checked += 1
+        tol = _freq_tolerance_years(entry)
+        for label, (lo, hi) in windows:
+            if (label in ("book_period", "year_range_book")
+                    and status == "extension_only_validated"):
+                # v5.3 contract: an extension-only series declares a book
+                # window with ZERO rows inside it, by design (SKILL.md l.199).
+                continue
+            if lo < dmin - tol or hi > dmax + tol:
+                fails.append(f"{sid}: declared {lo}–{hi} ({label}), "
+                             f"data {dmin}–{dmax}, {rel}")
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    if ok:
+        detail = (f"all declared coverage windows are backed by data "
+                  f"({checked} series verified)")
+    else:
+        detail = (f"{len(fails)} coverage claim(s) exceed the shipped data, "
+                  f"{len(warns)} unverifiable ({checked} verified)")
+    res.add("P29b", severity, ok, detail, fails + warns)
+
+
+# ------------------------------------------------------------ P44 units vs source
+
+# (label, unit-string regex, (min_allowed, max_allowed)) — first match wins, so
+# the more specific classes are listed first. `None` means "no bound".
+_UNIT_GUARDS = [
+    # `(?![0-9])` keeps `per_100000` (a different, unguarded class) out of the
+    # per-1,000 bound.
+    ("per_1000", re.compile(r"(?i)per[_ -]?1[,_ ]?000(?![0-9])|per[_ -]?thousand"),
+     (0.0, 1000.0)),
+    ("percent", re.compile(r"(?i)percent|(?:^|[_ ])pct(?:$|[_ ])|share_pct|%"),
+     (-100.0, 1000.0)),
+    ("ratio", re.compile(r"(?i)ratio|share$|fraction|decimal"), (-10.0, 10.0)),
+    ("index", re.compile(r"(?i)index"), (None, 100000.0)),
+    ("billions_", re.compile(r"(?i)billions?[_ ]"), (None, 1e6)),
+    ("millions_", re.compile(r"(?i)millions?[_ ]"), (None, 1e9)),
+    ("basis_points", re.compile(r"(?i)basis[_ ]?points|(?:^|[^a-z])bps(?:[^a-z]|$)"),
+     (-10000.0, 10000.0)),
+]
+
+_MIXED_UNITS_RE = re.compile(r"(?i)^mixed(_|\s*\()")
+
+_DPR_UNITS_RE = re.compile(
+    r"(?im)^\s*(?:[-*+]\s*)?\**\s*units?\s*\**\s*[:=]\s*(.+?)\s*$")
+
+
+# A unit string with more tokens than this is free prose ("ratio (1950/1923 x
+# 100; selling price and unit labour cost)"), not a machine-comparable unit
+# token. Prose units are never magnitude-guarded and never source-compared —
+# both would be guesses — but the magnitude skip is reported as a WARN item.
+_UNIT_PROSE_TOKENS = 6
+
+_UNIT_STOPWORDS = {"of", "the", "a", "an", "in", "at", "base", "basis_of"}
+
+
+def _unit_tokens(u: str) -> list[str]:
+    """Normalized comparison tokens for a unit string (case/punct/synonyms)."""
+    s = " " + u.strip().lower() + " "
+    # Punctuation and underscores first, so `real_dollars_2005` and
+    # `real dollars (2005 base)` reach the synonym pass in the same shape.
+    s = s.replace("%", " percent ")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    s = re.sub(r"\b(?:us|u s)?\s*dollars?\b|\busd\b", " usd ", s)
+    s = re.sub(r"\bper\s*1\s*000\b|\bper\s*thousand\b", " per1000 ", s)
+    s = re.sub(r"\bpct\b|\bpercentage\b", " percent ", s)
+    return [t for t in s.split() if t and t not in _UNIT_STOPWORDS]
+
+
+def _norm_unit(u: str) -> str:
+    return "_".join(_unit_tokens(u))
+
+
+def _declared_source_units(project: Path, sid: str, entry: dict) -> tuple[str, str] | None:
+    """(unit_string, where_it_came_from) for the recorded SOURCE unit, if any."""
+    v = entry.get("source_units")
+    if isinstance(v, str) and v.strip():
+        return v.strip(), "registry source_units"
+    ubm = entry.get("units_by_measure")
+    if isinstance(ubm, dict):
+        vals = {str(x).strip() for x in ubm.values() if isinstance(x, str) and x.strip()}
+        if len(vals) == 1:
+            return vals.pop(), "registry units_by_measure"
+    subs = entry.get("subseries")
+    if isinstance(subs, dict):
+        vals = {str(m.get("units")).strip() for m in subs.values()
+                if isinstance(m, dict) and isinstance(m.get("units"), str)
+                and m.get("units").strip()}
+        if len(vals) == 1:
+            return vals.pop(), "subseries units"
+    for cand in (project / "docs" / "series" / f"{sid}_DPR.md",
+                 project / "docs" / f"{sid}_DPR.md",
+                 project / "DPRs" / f"{sid}_DPR.md"):
+        if cand.is_file():
+            try:
+                txt = cand.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            m = _DPR_UNITS_RE.search(txt)
+            if m:
+                val = m.group(1).strip().strip("`*_")
+                if val and len(val) < 80:
+                    return val, f"DPR {_static_rel(cand, project)}"
+    return None
+
+
+def _units_disagree(a: str, b: str) -> bool:
+    """True when two unit strings genuinely disagree (subset-tolerant).
+
+    Comparison is on normalized token SETS, so word order and an extra scale
+    qualifier do not create a false clash: `billions_usd` vs `US dollars` is a
+    scale qualifier on the same measure (subset), `geary_khamis_1990_per_capita`
+    vs `1990 international Geary-Khamis dollars per capita` is the same unit
+    spelled out (subset), and `basis_points` vs `percentage points` is a real
+    disagreement (neither is a subset of the other). Free-prose unit
+    descriptions on either side are not compared at all.
+    """
+    ta, tb = set(_unit_tokens(a)), set(_unit_tokens(b))
+    if not ta or not tb or ta == tb:
+        return False
+    if len(ta) > _UNIT_PROSE_TOKENS or len(tb) > _UNIT_PROSE_TOKENS:
+        return False
+    return not (ta <= tb or tb <= ta)
+
+
+def check_P44_units_vs_source(project: Path, reg: dict, res: Result) -> None:
+    """Declared units are present, honest about scale, and match the source (FAIL/WARN).
+
+    Three tests per series:
+      1. `units` must be present and non-empty; a `mixed_*` / `mixed (...)`
+         string is banned outright by the publish standard (anu-framework rule
+         "Unit Documentation" / anu-publish v2.1).
+      2. Magnitude guard: the unit string picks a class (`per_1000`, `percent`,
+         `ratio`, `index`, `billions_`, `millions_`, `basis_points`) and the
+         non-null numeric values of the shipped data must lie inside that
+         class's bound. A `billions_usd` series whose maximum exceeds a million
+         "billions" is a raw-dollar column mislabelled.
+      3. When provenance records a SOURCE unit (`source_units`,
+         `units_by_measure`, uniform `subseries[*].units`, or a DPR `Units:`
+         line) that disagrees with `units`, FAIL.
+
+    No locatable data -> WARN item (magnitude unverifiable), never a PASS.
+    Closes FRAMEWORK_GAP_MATRIX `label-vs-value` (609 findings, 15 projects).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    checked = 0
+    # How many series resolve to each data file. A file shared by many series
+    # is an unfiltered agency cache, not one series' slice; the magnitude
+    # finding is still real (the registry points this series at THAT file) but
+    # the item says so, so a reader can triage it correctly.
+    shared: dict[str, int] = {}
+    for _sid, _e in reg.get("series", {}).items():
+        if isinstance(_e, dict):
+            _p = _locate_series_data(project, _sid, _e)
+            if _p is not None:
+                shared[str(_p)] = shared.get(str(_p), 0) + 1
+    for sid, entry in reg.get("series", {}).items():
+        if not isinstance(entry, dict):
+            continue
+        units = entry.get("units")
+        if not isinstance(units, str) or not units.strip():
+            fails.append(f"{sid}: units missing or empty")
+            continue
+        u = units.strip()
+        if _MIXED_UNITS_RE.match(u):
+            fails.append(f"{sid}: units={u!r} — mixed_* unit strings are banned "
+                         f"(declare per-subseries units instead)")
+
+        src = _declared_source_units(project, sid, entry)
+        if src and _units_disagree(u, src[0]):
+            fails.append(f"{sid}: registry units={u!r} disagrees with source unit "
+                         f"{src[0]!r} ({src[1]})")
+
+        if len(_unit_tokens(u)) > _UNIT_PROSE_TOKENS:
+            warns.append(f"{sid}: units={u!r} is free prose — no machine-"
+                         f"determinable unit class, magnitude not guarded")
+            continue
+        guard = next(((name, bounds) for name, pat, bounds in _UNIT_GUARDS
+                      if pat.search(u)), None)
+        if guard is None:
+            continue
+        status = (entry.get("status") or "").strip()
+        if status.startswith(("data_unavailable", "retired")):
+            continue
+        path = _locate_series_data(project, sid, entry)
+        if path is None:
+            warns.append(f"{sid}: units={u!r} magnitude unverifiable "
+                         f"(no data file found)")
+            continue
+        rel = _static_rel(path, project)
+        tab = _read_tabular(path)
+        if tab is None or not tab.values:
+            warns.append(f"{sid}: units={u!r} magnitude unverifiable "
+                         f"(no numeric values parsed in {rel})")
+            continue
+        checked += 1
+        name, (lo, hi) = guard
+        vmin, vmax = min(tab.values), max(tab.values)
+        if (lo is not None and vmin < lo) or (hi is not None and vmax > hi):
+            n_shared = shared.get(str(path), 1)
+            note = f" [file shared by {n_shared} series]" if n_shared > 1 else ""
+            fails.append(f"{sid}: units={u!r} ({name}) but data range "
+                         f"{vmin:.6g}–{vmax:.6g} exceeds "
+                         f"[{'-inf' if lo is None else f'{lo:g}'},"
+                         f"{'inf' if hi is None else f'{hi:g}'}], {rel}{note}")
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    n = len(reg.get("series", {}))
+    if ok:
+        detail = f"all {n} series carry units consistent with their data and source"
+    else:
+        detail = (f"{len(fails)} unit defect(s), {len(warns)} unverifiable "
+                  f"({checked} series magnitude-checked of {n})")
+    res.add("P44", severity, ok, detail, fails + warns)
+
+
+# --------------------------------------------------------- P09b data authenticity
+
+_RANDOM_USE_RE = re.compile(
+    r"(?m)^\s*import\s+random\b"
+    r"|^\s*from\s+random\s+import\b"
+    r"|^\s*from\s+numpy\s+import\s+random\b"
+    r"|\bnp\.random\.\w+"
+    r"|\bnumpy\.random\.\w+"
+    r"|\brandom\.(?:random|uniform|normal|randint|randn|choice|seed|gauss|"
+    r"sample|shuffle|lognormal|poisson)\s*\("
+    r"|\bdefault_rng\s*\(")
+
+# A `source` matching this does NOT claim an external agency/publication.
+_NON_EXTERNAL_SOURCE_RE = re.compile(
+    r"(?i)^\s*(none|n/?a|synthetic|illustration|illustrative|"
+    r"internal[_ ]construction|internal|self|derived|tbd|unknown)\b")
+
+_CODE_DIR_NAMES = ("code", "src", "scripts", "pipeline", "lib",
+                   "ANU_REPLICATOR", "anu_replicator", "loaders")
+
+_STD_SID_RE = re.compile(r"^[A-Z]{1,3}\d{2,4}$")
+_SID_TOKEN_RE = re.compile(r"\b([A-Z]{1,3}\d{2,4})\b")
+_STAGE_SID_RE = re.compile(r"^(?:L|P|V|M)\d{2}_([A-Za-z0-9_]+?)(?:_|$)")
+
+
+def _random_producers(project: Path, reg: dict) -> dict[str, list[Path]]:
+    """sid -> producer scripts that draw random values.
+
+    Only files that actually contain a random-draw construct are attributed, so
+    the (comparatively expensive) sid attribution runs over a handful of files.
+    Attribution is by registry-declared producer, by `L01_<sid>` / `P02_<sid>`
+    filename, and by textual mention of the series id.
+    """
+    sids = [s for s in reg.get("series", {}) if isinstance(s, str)]
+    declared: dict[str, set[str]] = {}
+    for sid, entry in reg.get("series", {}).items():
+        if not isinstance(entry, dict):
+            continue
+        names: set[str] = set()
+        for key in ("loader", "processor", "validator", "script"):
+            v = entry.get(key)
+            if isinstance(v, str) and v.strip():
+                names.add(Path(v.strip().replace("\\", "/")).name)
+        con = entry.get("construction")
+        if isinstance(con, dict):
+            scripts = con.get("scripts")
+            if isinstance(scripts, str):
+                scripts = [scripts]
+            if isinstance(scripts, list):
+                for v in scripts:
+                    if isinstance(v, str) and v.strip():
+                        names.add(Path(v.strip().replace("\\", "/")).name)
+            for key in ("loader", "processor", "script"):
+                v = con.get(key)
+                if isinstance(v, str) and v.strip():
+                    names.add(Path(v.strip().replace("\\", "/")).name)
+        if names:
+            declared[sid] = names
+
+    roots = [project / d for d in _CODE_DIR_NAMES]
+    roots = [r for r in roots if r.is_dir()] or [project]
+    out: dict[str, list[Path]] = {}
+    seen: set[Path] = set()
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d.lower() not in _STATIC_SKIP_DIRS]
+            for fn in sorted(filenames):
+                if not fn.lower().endswith(".py"):
+                    continue
+                f = Path(dirpath) / fn
+                if f in seen:
+                    continue
+                seen.add(f)
+                try:
+                    if f.stat().st_size > _STATIC_MAX_BYTES:
+                        continue
+                    text = f.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                if not _RANDOM_USE_RE.search(text):
+                    continue
+                tokens = set(_SID_TOKEN_RE.findall(f.name)) | set(_SID_TOKEN_RE.findall(text))
+                stem_m = _STAGE_SID_RE.match(f.stem)
+                stem_sid = stem_m.group(1) if stem_m else None
+                for sid in sids:
+                    hit = False
+                    if sid in declared and f.name in declared[sid]:
+                        hit = True
+                    elif _STD_SID_RE.match(sid):
+                        hit = sid in tokens
+                    else:
+                        hit = (sid == stem_sid) or (sid in text)
+                    if hit:
+                        out.setdefault(sid, []).append(f)
+    return out
+
+
+def _multi_scale(entry: dict) -> bool:
+    """True when one shipped file mixes several unit scales for this series.
+
+    `units: per_subseries` / `mixed_*`, or subseries declaring more than one
+    distinct unit, means a whole-file maximum is not comparable to a single
+    reference value — the magnitude test below is skipped rather than guessed.
+    """
+    u = entry.get("units")
+    if isinstance(u, str) and (u.strip().lower() == "per_subseries"
+                               or _MIXED_UNITS_RE.match(u.strip())):
+        return True
+    subs = entry.get("subseries")
+    if isinstance(subs, dict):
+        vals = {str(m.get("units")).strip().lower() for m in subs.values()
+                if isinstance(m, dict) and isinstance(m.get("units"), str)
+                and m.get("units").strip()}
+        if len(vals) > 1:
+            return True
+    return False
+
+
+def _reference_max(entry: dict) -> float | None:
+    """max(|reference value|) from validation.reference_values / source_table_max."""
+    vals: list[float] = []
+    stm = entry.get("source_table_max")
+    f = _as_float(stm)
+    if f is not None:
+        vals.append(abs(f))
+    val = entry.get("validation")
+    if isinstance(val, dict):
+        refs = val.get("reference_values")
+        stack = [refs]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                stack.extend(cur.values())
+            elif isinstance(cur, (list, tuple)):
+                stack.extend(cur)
+            else:
+                fv = _as_float(cur)
+                if fv is not None:
+                    vals.append(abs(fv))
+    vals = [v for v in vals if v > 0]
+    return max(vals) if vals else None
+
+
+def check_P09b_data_authenticity(project: Path, reg: dict, res: Result) -> None:
+    """The shipped data is what the registry claims it is (FAIL/WARN).
+
+    P09 looks for synthetic MARKER STRINGS; a seeded `np.random` loader
+    publishing under a Federal Reserve attribution passed it. P09b tests the
+    data instead:
+
+      (a) a producer script that draws random values while the series' `source`
+          names an external agency/publication -> FAIL, unless the entry is
+          tombstoned (`synthetic_illustration: true` AND `publish: false`);
+      (b) shipped data with >= 10 non-null observations that are all identical
+          or all zero -> WARN;
+      (c) a shipped maximum more than 100x the registry's own declared
+          reference maximum (`validation.reference_values` / `source_table_max`)
+          -> FAIL.
+
+    Closes FRAMEWORK_GAP_MATRIX `fabricated-or-random-data` (51 findings).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    producers = _random_producers(project, reg)
+    for sid, entry in reg.get("series", {}).items():
+        if not isinstance(entry, dict):
+            continue
+        # ---- (a) random producer under an external-source attribution
+        source = entry.get("source")
+        source_s = source.strip() if isinstance(source, str) else ""
+        external = bool(source_s) and not _NON_EXTERNAL_SOURCE_RE.match(source_s)
+        tombstoned = (entry.get("synthetic_illustration") is True
+                      and entry.get("publish") is False)
+        if external and not tombstoned:
+            for f in producers.get(sid, [])[:3]:
+                fails.append(f"{sid}: producer {_static_rel(f, project)} draws "
+                             f"random values but source claims '{source_s}'")
+
+        status = (entry.get("status") or "").strip()
+        if status.startswith(("data_unavailable", "retired")):
+            continue
+        path = _locate_series_data(project, sid, entry)
+        if path is None:
+            continue
+        tab = _read_tabular(path)
+        if tab is None or not tab.values:
+            continue
+        rel = _static_rel(path, project)
+        vals = tab.values
+        # ---- (b) degenerate series
+        if len(vals) >= 10:
+            if all(v == 0.0 for v in vals):
+                warns.append(f"{sid}: all {len(vals)} shipped observations are zero "
+                             f"({rel})")
+            elif min(vals) == max(vals):
+                warns.append(f"{sid}: all {len(vals)} shipped observations are the "
+                             f"identical value {vals[0]:.6g} ({rel})")
+        # ---- (c) magnitude vs the registry's own reference values
+        refmax = None if _multi_scale(entry) else _reference_max(entry)
+        if refmax is not None:
+            dmax = max(abs(v) for v in vals)
+            if dmax > 100.0 * refmax:
+                fails.append(f"{sid}: shipped max {dmax:.6g} is >100x the declared "
+                             f"reference max {refmax:.6g} ({rel})")
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    if ok:
+        detail = ("no fabricated/degenerate data signals "
+                  "(D13 authenticity prerequisite GREEN)")
+    else:
+        detail = (f"{len(fails)} authenticity failure(s), "
+                  f"{len(warns)} degenerate-series warning(s)")
+    res.add("P09b", severity, ok, detail, fails + warns)
+
+
+# ================= F5: publish surface & claim truth (doctor v2.11) =================
+#
+# P51 export-vs-registry parity, P50 rights carried into the export, P48 index
+# claims vs measured truth. P51/P50 mirror the P17_EXPORT_PARITY /
+# P16_RIGHTS_CARRIED gate checks in anu-publish/generate_publish_package.py
+# (that script keeps its own, unrelated P01-P15 namespace): the generator gates
+# the export it is writing, the doctor gates the export already on disk.
+
+_F5_RIGHTS_RE = re.compile(
+    r"(?i)licen[cs]e|rights|redistribut|personal communication|not cleared|"
+    r"USER.?GATE|licensing_gate|crown|non-?commercial|CC[- ]BY|restricted")
+
+# The three forms that mean "this must not ship" (a strict subset of the marker
+# regex above — a mere licence NOTE is not a withhold instruction).
+_F5_WITHHOLD_RE = re.compile(
+    r"(?i)redistribution[\"']?\s*[:=]\s*[\"']?\s*(?:no|false)\b|"
+    r"not cleared|USER.?GATE")
+
+_F5_RIGHTS_FIELD_KEYS = ("rights", "license", "licence", "licensing_gate",
+                         "license_note", "licence_note", "rights_statement",
+                         "usage_rights", "redistribution", "license_url")
+
+_F5_DATA_SUFFIXES = {".csv", ".parquet", ".xlsx", ".xls"}
+_F5_DATA_DIRS = ("data", "chopped", "parquet", "chopped_csv", "chopped_parquet",
+                 "chopped_xlsx", "data_parquet", "data_csv", "xlsx", "excel",
+                 "data/chopped", "data/parquet", "data/final-data",
+                 "data/chopped_csv")
+_F5_CSV_DIRS = ("chopped", "chopped_csv", "data", "data_csv", "data/chopped",
+                "data/final-data", "data/chopped_csv")
+_F5_PARQUET_DIRS = ("parquet", "chopped_parquet", "data_parquet", "data/parquet")
+_F5_XLSX_DIRS = ("xlsx", "excel", "chopped_xlsx")
+# A manifest key that is a plain count of one shipped artifact class.
+_F5_ARTIFACT_KEY_RE = re.compile(
+    r"(?i)^(?:n_|num_|count_|total_)?(?:chopped_|data_|series_)?"
+    r"(csv|parquet|xlsx|excel|chopped)(?:_files?|_count)?$")
+# A manifest key that is a plain count of the series in the export.
+_F5_PUBLISH_FLAG_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_|count_)?publish_?(true|false)$")
+_F5_EXCLUDED_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_)?excluded$")
+_F5_REGISTERED_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_)?"
+    r"(?:registered|registry_entries|entries|in_registry)$")
+_F5_SERIES_COUNT_KEYS = {
+    "series", "series_total", "series_count", "total_series", "n_series",
+    "total", "count", "series_published", "series_exported", "series_shipped",
+    "series_in_export", "exported", "published", "datasets", "datasets_published",
+    "datasets_total", "n_datasets",
+}
+_F5_NON_SERIES_STEMS = {"data_dictionary", "codebook", "provenance", "manifest",
+                        "crosswalk", "readme", "index", "metadata", "llms",
+                        "series_registry", "web_manifest", "publish_audit",
+                        "divergence_register", "subseries_metadata",
+                        "bundle_manifest", "changelog", "license"}
+# Sub-directories of a data dir that are structure, never a series.
+_F5_NON_SERIES_DIRS = {"chopped", "parquet", "xlsx", "excel", "csv",
+                       "chopped_csv", "chopped_parquet", "chopped_xlsx",
+                       "final-data", "docs", "bundles", "code", "figures",
+                       "metadata", "config", "anu", "raw", "intermediate",
+                       "__pycache__"}
+_F5_REGISTRY_COPY_RELS = ("series_registry.json", "config/series_registry.json",
+                          "anu/series_registry.json", "data/series_registry.json",
+                          "metadata/series_registry.json")
+_F5_MANIFEST_NAMES = ("WEB_MANIFEST.json", "MANIFEST.json", "manifest.json")
+_F5_DICTIONARY_RELS = ("data_dictionary.csv", "DATA_DICTIONARY.csv",
+                       "data/data_dictionary.csv", "codebook.csv",
+                       "data/codebook.csv", "metadata/data_dictionary.csv")
+_F5_VERSION_RE = re.compile(r"_v(\d+(?:[._]\d+)*)", re.I)
+_F5_SID_COL_RE = re.compile(r"(?i)^\s*(series_id|series|sid|id|dataset|dataset_id)\s*$")
+_F5_RIGHTS_COL_RE = re.compile(r"(?i)^\s*(rights|licen[cs]e|licen[cs]e_note|"
+                               r"licensing_gate|rights_statement|usage_rights)\s*$")
+_F5_MAX_ITEMS = 10
+
+
+def _f5_published(entry: dict) -> bool:
+    """publish:true, with an ABSENT publish field read as true (estate default)."""
+    v = entry.get("publish", True)
+    if v is None:
+        return True
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return v.strip().lower() not in ("false", "no", "0", "n", "off")
+    return bool(v)
+
+
+def _f5_cap(items: list) -> list:
+    """At most _F5_MAX_ITEMS items, with a trailing count line when truncated."""
+    if len(items) <= _F5_MAX_ITEMS:
+        return items
+    return items[:_F5_MAX_ITEMS] + [f"...({len(items) - _F5_MAX_ITEMS} more)"]
+
+
+def _f5_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except Exception:                    # noqa: BLE001 — unreadable = unverifiable
+        return None
+
+
+def _f5_project_roots(project: Path) -> list[Path]:
+    """Roots to look in for project-level docs/exports, nearest first.
+
+    `project` is the directory holding series_registry.json — usually
+    `<project>/Technical`, sometimes a nested module
+    (`<project>/Technical/<module>`, `<project>/Technical/studies/<study>`).
+    The third candidate is the nearest ancestor that is an immediate child of
+    a project-container directory (see PROJECT_CONTAINER_DIRS), i.e. the
+    workspace project root.
+    """
+    roots = [project]
+    if project.parent != project:
+        roots.append(project.parent)
+    cur = project
+    for _ in range(6):
+        if cur.parent == cur:
+            break
+        if cur.parent.name.lower() in PROJECT_CONTAINER_DIRS:
+            if cur not in roots:
+                roots.append(cur)
+            break
+        cur = cur.parent
+    return roots
+
+
+def _f5_is_nested_module(project: Path) -> bool:
+    """True when the audited registry is a MODULE inside a project, not the project.
+
+    `<container>/<P>` and `<container>/<P>/Technical` are project-level;
+    anything deeper (`<P>/Technical/<module>`,
+    `<P>/Technical/studies/<study>`) is a module, and a document or export
+    found above it describes the whole project, not this registry.
+    """
+    try:
+        p = project.resolve()
+    except OSError:
+        p = project
+    if p.parent.name.lower() in PROJECT_CONTAINER_DIRS:
+        return False
+    if p.parent.parent.name.lower() in PROJECT_CONTAINER_DIRS:
+        return False
+    return True
+
+
+def _f5_own_roots(project: Path) -> set:
+    """The roots whose docs/exports belong to THIS registry."""
+    try:
+        own = {project.resolve()}
+    except OSError:
+        own = {project}
+    if not _f5_is_nested_module(project):
+        try:
+            own.add(project.parent.resolve())
+        except OSError:
+            own.add(project.parent)
+    return own
+
+
+def _f5_version_key(d: Path):
+    m = _F5_VERSION_RE.search(d.name)
+    ver = tuple(int(x) for x in re.split(r"[._]", m.group(1))) if m else ()
+    try:
+        mt = d.stat().st_mtime
+    except OSError:
+        mt = 0.0
+    return (ver, mt, d.name)
+
+
+def _f5_find_exports(project: Path) -> list[tuple[Path, bool]]:
+    """Every web export under the project, as (dir, own_scope).
+
+    `own_scope` is False when the export was found only under an ANCESTOR
+    project root while the audited registry is a nested module — a project-level
+    export legitimately carries series from sibling modules, so its
+    exported-but-not-in-this-registry ids are informational, not failures.
+    """
+    own_roots = _f5_own_roots(project)
+    found: dict[Path, bool] = {}
+    for root in _f5_project_roots(project):
+        out = root / "Outputs"
+        if not out.is_dir():
+            continue
+        own = root.resolve() in own_roots
+        cands: list[Path] = []
+        try:
+            cands += [d for d in out.iterdir()
+                      if d.is_dir() and re.search(r"_web_v", d.name, re.I)]
+        except OSError:
+            pass
+        for pat in ("*/WEB_MANIFEST.json", "*/*/WEB_MANIFEST.json"):
+            try:
+                cands += [m.parent for m in out.glob(pat)]
+            except OSError:
+                pass
+        for d in cands:
+            try:
+                key = d.resolve()
+            except OSError:
+                key = d
+            if key not in found or (own and not found[key]):
+                found[key] = own
+    return sorted(((Path(k), v) for k, v in found.items()),
+                  key=lambda kv: _f5_version_key(kv[0]))
+
+
+def _f5_select_export(project: Path, exports: list) -> tuple[Path, bool]:
+    """The export THIS registry is responsible for, and whether it is its own.
+
+    A project-level export can nest one sub-export per module (RED ships
+    `red_Web_v1.0.0/{mwn,ccc}/`); a sub-export whose directory name is this
+    module's name IS this module's own export, so it is selected and scored at
+    full severity. Otherwise the newest by version wins.
+    """
+    named = [(d, own) for d, own in exports
+             if d.name.lower() == project.name.lower()]
+    if named:
+        return max(named, key=lambda kv: _f5_version_key(kv[0]))[0], True
+    return exports[-1]
+
+
+def _f5_export_files(export_dir: Path) -> dict[str, list[Path]]:
+    """{data dir -> one entry per shipped series}.
+
+    Two layouts are in the estate: one file per series (`chopped/D001.csv`) and
+    one DIRECTORY per series (`chopped/D001/…`). Both
+    yield entries whose `.stem` is the series id.
+    """
+    out: dict[str, list[Path]] = {}
+    for rel in _F5_DATA_DIRS:
+        d = export_dir / rel
+        if not d.is_dir():
+            continue
+        items: list[Path] = []
+        try:
+            entries = list(d.iterdir())
+        except OSError:
+            continue
+        for p in entries:
+            if p.is_file():
+                if p.suffix.lower() in _F5_DATA_SUFFIXES:
+                    items.append(p)
+                continue
+            if not p.is_dir() or p.name.lower() in _F5_NON_SERIES_DIRS:
+                continue
+            try:
+                if any(c.is_file() and c.suffix.lower() in _F5_DATA_SUFFIXES
+                       for c in p.iterdir()):
+                    items.append(p)
+            except OSError:
+                continue
+        if items:
+            out[rel] = items
+    return out
+
+
+def _f5_manifest_records(export_dir: Path) -> tuple[dict, dict]:
+    """({manifest name -> parsed dict}, {series id -> record}) for the export."""
+    manifests: dict = {}
+    records: dict = {}
+    for name in _F5_MANIFEST_NAMES:
+        p = export_dir / name
+        if not p.is_file():
+            continue
+        obj = _f5_json(p)
+        if not isinstance(obj, dict):
+            continue
+        manifests[name] = obj
+        for key in ("series", "series_list", "datasets", "tables", "series_index"):
+            blk = obj.get(key)
+            if isinstance(blk, list):
+                for it in blk:
+                    if isinstance(it, str) and it.strip():
+                        records.setdefault(it.strip(), {})
+                    elif isinstance(it, dict):
+                        sid = _entry_id(it, ("series_id", "id", "sid", "dataset",
+                                             "dataset_id", "name"))
+                        if sid:
+                            records.setdefault(sid, it)
+            elif isinstance(blk, dict):
+                for sid, it in blk.items():
+                    records.setdefault(str(sid), it if isinstance(it, dict) else {})
+    return manifests, records
+
+
+def _f5_registry_copy(export_dir: Path) -> tuple[Path | None, dict | None]:
+    for rel in _F5_REGISTRY_COPY_RELS:
+        p = export_dir / rel
+        if p.is_file():
+            obj = _f5_json(p)
+            if isinstance(obj, dict):
+                return p, obj
+    return None, None
+
+
+def _f5_registry_ids(copy: dict | None) -> dict:
+    """{series id -> entry} for a shipped registry copy, either dialect."""
+    if not isinstance(copy, dict):
+        return {}
+    series = copy.get("series")
+    if isinstance(series, dict):
+        return {str(k): (v if isinstance(v, dict) else {}) for k, v in series.items()}
+    if isinstance(series, list):
+        out = {}
+        for it in series:
+            if isinstance(it, dict):
+                sid = _entry_id(it)
+                if sid:
+                    out.setdefault(sid, it)
+        return out
+    return {}
+
+
+def _f5_export_series_ids(export_dir: Path) -> tuple[set, list[str]]:
+    """Raw exported ids (data-file stems + manifest series records) + provenance."""
+    ids: set = set()
+    prov: list[str] = []
+    for rel, files in _f5_export_files(export_dir).items():
+        n = 0
+        for p in files:
+            stem = p.stem
+            low = stem.lower()
+            if low in _F5_NON_SERIES_STEMS or low.startswith("bundle"):
+                continue
+            ids.add(stem)
+            n += 1
+        if n:
+            prov.append(f"{rel}/={n}")
+    _manifests, records = _f5_manifest_records(export_dir)
+    if records:
+        ids |= set(records)
+        prov.append(f"manifest series records={len(records)}")
+    return ids, prov
+
+
+def _f5_match_registry_id(stem: str, known: set) -> str | None:
+    if stem in known:
+        return stem
+    for base in (stem.split("-")[0], re.split(r"[._]", stem)[0]):
+        if base and base in known:
+            return base
+    return None
+
+
+def _f5_dictionary_rights(export_dir: Path) -> tuple[Path | None, dict]:
+    """({series id -> True/False rights value present}) from the data dictionary."""
+    for rel in _F5_DICTIONARY_RELS:
+        p = export_dir / rel
+        if not p.is_file():
+            continue
+        try:
+            with p.open(encoding="utf-8", errors="replace", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+        except Exception:                # noqa: BLE001
+            return p, {}
+        if not rows:
+            return p, {}
+        cols = [c for c in (rows[0].keys() if rows else []) if c]
+        sid_col = next((c for c in cols if _F5_SID_COL_RE.match(c)), None)
+        rights_cols = [c for c in cols if _F5_RIGHTS_COL_RE.match(c)]
+        out: dict = {}
+        for r in rows:
+            sid = (r.get(sid_col) or "").strip() if sid_col else ""
+            if not sid:
+                continue
+            ok = any((r.get(c) or "").strip() for c in rights_cols)
+            out[sid] = out.get(sid, False) or ok
+        return p, out
+    return None, {}
+
+
+def _f5_dictionary_rows(export_dir: Path) -> tuple[Path | None, int, int | None]:
+    """(path, data-row count, distinct-category count or None)."""
+    for rel in _F5_DICTIONARY_RELS:
+        p = export_dir / rel
+        if not p.is_file():
+            continue
+        try:
+            with p.open(encoding="utf-8", errors="replace", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+        except Exception:                # noqa: BLE001
+            return p, 0, None
+        cat_col = next((c for c in (rows[0].keys() if rows else [])
+                        if c and re.match(r"(?i)^\s*(category|categories|group|"
+                                          r"topic|section)\s*$", c)), None)
+        cats = None
+        if cat_col:
+            cats = len({(r.get(cat_col) or "").strip() for r in rows
+                        if (r.get(cat_col) or "").strip()})
+        return p, len(rows), cats
+    return None, 0, None
+
+
+def _f5_linked_blocks(reg: dict, entry: dict) -> list:
+    """Top-level source/citation/study blocks this entry references by id."""
+    refs: set = set()
+    for k in ("study", "study_id", "source_id", "source_ids", "sources",
+              "citation", "citations", "dataset", "group", "source_key"):
+        v = entry.get(k)
+        if isinstance(v, str) and v.strip():
+            refs.add(v.strip())
+        elif isinstance(v, list):
+            refs |= {x.strip() for x in v if isinstance(x, str) and x.strip()}
+    if not refs:
+        return []
+    out = []
+    for topk in ("_studies", "studies", "sources", "sources_detail", "citations",
+                 "_sources", "licenses", "licences"):
+        blk = reg.get(topk)
+        if isinstance(blk, dict):
+            for kk, vv in blk.items():
+                if str(kk) in refs:
+                    out.append(vv)
+        elif isinstance(blk, list):
+            for it in blk:
+                if isinstance(it, dict) and (_entry_id(it) in refs
+                                             or str(it.get("study_id")) in refs):
+                    out.append(it)
+    return out
+
+
+def _f5_entry_rights_text(reg: dict, entry: dict) -> str:
+    blocks = [entry] + _f5_linked_blocks(reg, entry)
+    try:
+        return json.dumps(blocks, default=str, ensure_ascii=False)
+    except Exception:                    # noqa: BLE001
+        return str(blocks)
+
+
+def _f5_has_rights_field(obj) -> bool:
+    if not isinstance(obj, dict):
+        return False
+    for k in _F5_RIGHTS_FIELD_KEYS:
+        v = obj.get(k)
+        if isinstance(v, str) and v.strip():
+            return True
+        if isinstance(v, (dict, list)) and v:
+            return True
+    return False
+
+
+# ------------------------------------------------------- P51 export parity
+
+def _f5_data_file_ids(export_dir: Path) -> set:
+    """Series ids taken from the shipped DATA FILES alone (no manifest)."""
+    ids: set = set()
+    for _rel, files in _f5_export_files(export_dir).items():
+        for p in files:
+            low = p.stem.lower()
+            if low in _F5_NON_SERIES_STEMS or low.startswith("bundle"):
+                continue
+            ids.add(p.stem)
+    return ids
+
+
+def _f5_count_context(export_dir: Path, reg: dict, exported_mapped: set,
+                      raw_ids: set, copy_ids: dict) -> dict:
+    files = _f5_export_files(export_dir)
+
+    def n(rels):
+        return sum(len(files.get(r, [])) for r in rels)
+
+    _dict_path, dict_rows, cats = _f5_dictionary_rows(export_dir)
+    all_ids = set(reg.get("series", {}))
+    published = {sid for sid, e in reg.get("series", {}).items()
+                 if isinstance(e, dict) and _f5_published(e)}
+    return {
+        "parquet": n(_F5_PARQUET_DIRS),
+        "csv": n(_F5_CSV_DIRS),
+        "xlsx": n(_F5_XLSX_DIRS),
+        "dict_rows": dict_rows,
+        "categories": cats,
+        "excluded": len(all_ids) - len(published),
+        "published": len(published),
+        "registered": len(all_ids),
+        "exported": len(exported_mapped),
+        "exported_raw": len(raw_ids),
+        "data_ids": len(_f5_data_file_ids(export_dir)),
+        "ref_ids": set(copy_ids) or exported_mapped,
+    }
+
+
+def _f5_recompute_count(key: str, ctx: dict):
+    """Acceptable values for a manifest count key, or None when unverifiable.
+
+    Returns a LIST whose first element is the canonical recomputed value. Keys
+    whose meaning the shipped files cannot settle (subseries, columns,
+    observations, `series_with_data`, `series_chartable`, `xlsx_skipped`, …)
+    return None and are never guessed at. Ambiguous "how many series" keys
+    accept any of the export's real series counts — the point of the check is to
+    catch FOREIGN values (a `primary_D: 138` key over an 80-series registry),
+    not to arbitrate which true number a key names.
+    """
+    k = key.lower()
+    if "dictionary" in k or k in ("dict_rows", "rows_dictionary"):
+        return [ctx["dict_rows"]]
+    # Counts of things the shipped FILES cannot be counted into (subseries,
+    # columns, observations, rows, bytes) are unverifiable here — never guessed.
+    if any(t in k for t in ("subseries", "sub_series", "column", "observation",
+                            "obs_", "datapoint", "row", "cell", "byte",
+                            "figure", "table")):
+        return None
+    m = _F5_ARTIFACT_KEY_RE.match(key)
+    if m:
+        art = m.group(1).lower()
+        if art == "parquet":
+            return [ctx["parquet"]]
+        if art in ("xlsx", "excel"):
+            return [ctx["xlsx"]]
+        return [ctx["csv"]]
+    if k == "categories":
+        return None if ctx["categories"] is None else [ctx["categories"]]
+    pf = _F5_PUBLISH_FLAG_KEY_RE.match(key)
+    if pf:
+        return [ctx["excluded"] if pf.group(1).lower() == "false"
+                else ctx["published"]]
+    if _F5_EXCLUDED_KEY_RE.match(key):
+        return [ctx["excluded"]]
+    if _F5_REGISTERED_KEY_RE.match(key):
+        return [ctx["registered"]]
+    if k in _F5_SERIES_COUNT_KEYS:
+        return [ctx["exported_raw"], ctx["exported"], ctx["data_ids"],
+                ctx["published"], ctx["registered"]]
+    m = re.match(r"^(?:primary_|total_|n_|count_|num_)?([A-Z]{1,3})$", key)
+    if m:
+        pre = m.group(1)
+        return [sum(1 for sid in ctx["ref_ids"]
+                    if re.match(rf"^{pre}\d", str(sid)))]
+    return None
+
+
+def _f5_count_findings(export_dir: Path, ctx: dict) -> list[str]:
+    """counts.* integers in the manifests / registry copy vs the shipped files."""
+    out: list[str] = []
+    sources: list[tuple[str, dict]] = []
+    manifests, _records = _f5_manifest_records(export_dir)
+    for name, obj in manifests.items():
+        sources.append((name, obj))
+    copy_path, copy = _f5_registry_copy(export_dir)
+    if copy_path is not None and isinstance(copy, dict):
+        sources.append((copy_path.name, copy))
+    for name, obj in sources:
+        blocks: list[tuple[str, dict]] = []
+        for blk_key in ("counts", "files", "series_by_prefix", "count"):
+            blk = obj.get(blk_key)
+            if isinstance(blk, dict):
+                blocks.append((blk_key, blk))
+        top = {k: v for k, v in obj.items()
+               if k in ("series_published", "series_excluded", "file_count",
+                        "series_total", "series_count")}
+        if top:
+            blocks.append(("", top))
+        for blk_key, blk in blocks:
+            for key, val in blk.items():
+                if isinstance(val, bool) or not isinstance(val, int):
+                    continue
+                want = _f5_recompute_count(key, ctx)
+                if want is None or val in want:
+                    continue
+                label = f"{blk_key}.{key}" if blk_key else key
+                out.append(f"{name}: {label} declared {val}, "
+                           f"recomputed {want[0]} from the shipped files")
+    return out
+
+
+def _f5_parity_findings(project: Path, reg: dict, export_dir: Path,
+                        own_scope: bool) -> tuple[list[str], list[str]]:
+    """(fails, warns) for the three P51/P17 parity predicates."""
+    fails: list[str] = []
+    warns: list[str] = []
+    rel_export = _static_rel(export_dir, project)
+    all_ids = set(reg.get("series", {}))
+    published = {sid for sid, e in reg.get("series", {}).items()
+                 if isinstance(e, dict) and _f5_published(e)}
+    raw_ids, prov = _f5_export_series_ids(export_dir)
+
+    # ---- (a) set equality, both directions
+    mapped: set = set()
+    foreign: list[str] = []
+    for stem in sorted(raw_ids):
+        hit = _f5_match_registry_id(stem, all_ids)
+        if hit is None:
+            foreign.append(stem)
+        else:
+            mapped.add(hit)
+    if not raw_ids:
+        warns.append(f"{rel_export}: no series data files and no manifest series "
+                     f"records — export parity unverifiable")
+    else:
+        exported_not_published = sorted((mapped - published) | set(foreign))
+        published_not_exported = sorted(published - mapped)
+        if exported_not_published:
+            msg = (f"{rel_export}: {len(exported_not_published)} exported id(s) are "
+                   f"not publish:true in the registry "
+                   f"[{', '.join(exported_not_published[:8])}]")
+            (warns if not own_scope else fails).append(
+                msg + ("  (project-level export covering sibling modules — "
+                       "informational)" if not own_scope else ""))
+        if published_not_exported:
+            fails.append(f"{rel_export}: {len(published_not_exported)} publish:true "
+                         f"series are not in the export "
+                         f"[{', '.join(published_not_exported[:8])}]")
+
+    # ---- (b) declared counts vs the shipped files
+    copy_path, copy = _f5_registry_copy(export_dir)
+    copy_ids = _f5_registry_ids(copy)
+    ctx = _f5_count_context(export_dir, reg, mapped, raw_ids, copy_ids)
+    for f in _f5_count_findings(export_dir, ctx):
+        (fails if own_scope else warns).append(f"{rel_export}: {f}")
+
+    # ---- (c) the shipped registry copy must be publish-filtered
+    if copy_ids:
+        leaked = []
+        for sid, e in sorted(copy_ids.items()):
+            if _f5_published(e):
+                continue
+            status = str(e.get("status") or "").strip()
+            if status.startswith("data_unavailable"):
+                continue
+            leaked.append(sid)
+        if leaked:
+            fails.append(f"{rel_export}: shipped {copy_path.name} carries "
+                         f"{len(leaked)} publish:false entr(ies) that are not "
+                         f"data_unavailable tombstones "
+                         f"[{', '.join(leaked[:8])}]")
+    del prov            # provenance is reported in the detail line, not as an item
+    return fails, warns
+
+
+def check_P51_export_parity(project: Path, reg: dict, res: Result) -> None:
+    """The published export IS the registry's publish:true set (FAIL).
+
+    Three predicates over the NEWEST `Outputs/*_Web_v*` export:
+      (a) exported series id set == registry publish:true set, both directions
+          reported separately;
+      (b) every `counts.*` integer in the manifests (and in the shipped registry
+          copy) recomputed from the files actually shipped;
+      (c) the shipped registry copy carries no publish:false entry that is not a
+          `data_unavailable` tombstone.
+    No export at all => WARN (never a silent PASS). Mirrors P17_EXPORT_PARITY in
+    anu-publish/generate_publish_package.py. Closes FRAMEWORK_GAP_MATRIX
+    `export-vs-registry-parity` (26 findings).
+    """
+    exports = _f5_find_exports(project)
+    if not exports:
+        res.add("P51", "WARN", False,
+                "no web export found under Outputs/ — export parity unverifiable",
+                ["no web export found"])
+        return
+    newest, own_scope = _f5_select_export(project, exports)
+    versions = ", ".join(d.name for d, _ in exports)
+    fails, warns = _f5_parity_findings(project, reg, newest, own_scope)
+    _raw, prov = _f5_export_series_ids(newest)
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    scope = "" if own_scope else " (project-level export, module-subset scope)"
+    head = (f"newest export {newest.name}{scope}; exports found: {versions}; "
+            f"sources: {'; '.join(prov) or 'none'}")
+    detail = (f"export matches the registry publish:true set — {head}" if ok
+              else f"{len(fails)} parity failure(s), {len(warns)} warning(s) — {head}")
+    res.add("P51", severity, ok, detail, _f5_cap(fails + warns))
+
+
+# ------------------------------------------------------- P50 rights carried
+
+def _f5_rights_findings(project: Path, reg: dict, export_dir: Path,
+                        exported: set) -> tuple[list[str], list[str]]:
+    fails: list[str] = []
+    warns: list[str] = []
+    rel_export = _static_rel(export_dir, project)
+    _manifests, records = _f5_manifest_records(export_dir)
+    dict_path, dict_rights = _f5_dictionary_rights(export_dir)
+    for sid in sorted(exported):
+        entry = reg.get("series", {}).get(sid)
+        if not isinstance(entry, dict):
+            continue
+        text = _f5_entry_rights_text(reg, entry)
+        m = _F5_RIGHTS_RE.search(text)
+        if not m:
+            continue
+        w = _F5_WITHHOLD_RE.search(text)
+        if w:
+            fails.append(f"withhold: {sid} source says '{w.group(0)}' but "
+                         f"{rel_export} ships it")
+        rec = records.get(sid)
+        manifest_ok = _f5_has_rights_field(rec)
+        dict_ok = bool(dict_rights.get(sid))
+        if manifest_ok and dict_ok:
+            continue
+        missing = []
+        if not manifest_ok:
+            missing.append("manifest" if records else "manifest (no per-series records)")
+        if not dict_ok:
+            missing.append(dict_path.name if dict_path is not None
+                           else "data_dictionary.csv (absent)")
+        fails.append(f"{sid}: source carries rights/licence terms "
+                     f"('{m.group(0)}') but the export drops them — no rights "
+                     f"value in {', '.join(missing)}")
+    return fails, warns
+
+
+def check_P50_rights_carried(project: Path, reg: dict, res: Result) -> None:
+    """Licence/rights terms survive into the export (FAIL).
+
+    For every exported series whose registry entry — or a source/citation/study
+    block it references — carries licence, rights, redistribution,
+    personal-communication, Crown, non-commercial, CC-BY or restricted text, the
+    export must carry a non-empty per-series rights value in BOTH the manifest
+    and the data dictionary. A source that says `redistribution: no` /
+    `not cleared` / `USER GATE` and ships anyway is a `withhold` FAIL.
+    Registry-level: rights text with publish:true and no `rights` / `license` /
+    `licensing_gate` field on the entry => WARN "rights unrecorded at registry".
+    No export at all => WARN. Mirrors P16_RIGHTS_CARRIED in
+    anu-publish/generate_publish_package.py. Closes FRAMEWORK_GAP_MATRIX
+    `rights-dropped-in-export` (25 findings, 8 BLOCKER).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    # ---- registry-level: rights text with nowhere on the entry to record it
+    for sid, entry in sorted(reg.get("series", {}).items()):
+        if not isinstance(entry, dict) or not _f5_published(entry):
+            continue
+        text = _f5_entry_rights_text(reg, entry)
+        m = _F5_RIGHTS_RE.search(text)
+        if m and not _f5_has_rights_field(entry):
+            warns.append(f"rights unrecorded at registry: {sid} source text says "
+                         f"'{m.group(0)}' but the entry has no rights/license/"
+                         f"licensing_gate field")
+
+    exports = _f5_find_exports(project)
+    if not exports:
+        warns.insert(0, "no web export found")
+        res.add("P50", "WARN", False,
+                f"no web export found under Outputs/ — rights carriage "
+                f"unverifiable; {len(warns) - 1} registry-level rights gap(s)",
+                _f5_cap(warns))
+        return
+    newest, own_scope = _f5_select_export(project, exports)
+    raw_ids, _prov = _f5_export_series_ids(newest)
+    all_ids = set(reg.get("series", {}))
+    exported = {hit for hit in (_f5_match_registry_id(s, all_ids) for s in raw_ids)
+                if hit is not None}
+    ef, ew = _f5_rights_findings(project, reg, newest, exported)
+    fails += ef
+    warns += ew
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    scope = "" if own_scope else " (project-level export, module-subset scope)"
+    head = f"newest export {newest.name}{scope}, {len(exported)} exported id(s)"
+    detail = (f"every rights-bearing exported series carries its terms — {head}"
+              if ok else
+              f"{len(fails)} rights-dropped failure(s), {len(warns)} registry-level "
+              f"warning(s) — {head}")
+    res.add("P50", severity, ok, detail, _f5_cap(fails + warns))
+
+
+# --------------------------------------------------------- P48 index claims
+
+_F5_DOC_RELS = ("README.md", "PROJECT_INDEX.md", "Technical/PROJECT_INDEX.md",
+                "Handoffs/CURRENT_STATUS.md", "Technical/Handoffs/CURRENT_STATUS.md")
+_F5_SKIP_SECTION_RE = re.compile(r"(?i)history|changelog|log\b|timeline|archive")
+_F5_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_F5_CORRECTION_RE = re.compile(r"REVIEW-CORRECTION")
+_F5_CLAIM_SERIES_RE = re.compile(
+    r"(?i)(?<![\d/.])(\d{1,6})\s+(?:registered\s+|published\s+|primary\s+)?series\b")
+_F5_CLAIM_RATIO_RE = re.compile(
+    r"(?i)(\d{1,6})\s*/\s*(\d{1,6})\s+(certified|validated|passing)")
+_F5_CLAIM_ZERO_FAIL_RE = re.compile(r"(?i)\b(?:0|zero)\s+FAIL(?:ure)?s?\b")
+_F5_CLAIM_N_FAIL_RE = re.compile(r"(?i)(?<![\d/.])(\d{1,6})\s+FAIL(?:ure)?s?\b")
+_F5_CLAIM_PUBLISHED_RE = re.compile(
+    r"(?i)(?<![\d/.])(\d{1,6})\s+(?:series\s+)?(published|publish:\s*true)\b")
+_F5_CERT_CLAIM_RE = re.compile(
+    r"(?i)\bcertified\b|\bcertification\b|zero\s+FAIL(?:ure)?s?\b|"
+    r"\b0\s+FAIL(?:ure)?s?\b|anu-doctor")
+_F5_DOCTOR_VER_RE = re.compile(r"(?i)\bv?\d+\.\d+\b")
+_F5_ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def _f5_certification(project: Path) -> dict | None:
+    """The doctor's own last certification block, if the project carries one."""
+    for root in (project, project.parent):
+        for name, key in (("PIPELINE_STATE.json", "anu_doctor_certification"),
+                          ("ANU_DOCTOR_CERTIFICATION.json", "anu_doctor_certification")):
+            p = root / name
+            if not p.is_file():
+                continue
+            obj = _f5_json(p)
+            if isinstance(obj, dict):
+                blk = obj.get(key)
+                if isinstance(blk, dict):
+                    return blk
+    return None
+
+
+def _f5_doc_files(project: Path) -> list[tuple[Path, bool]]:
+    """(doc path, is_project_level_doc_over_a_nested_module) for every index doc."""
+    own_roots = _f5_own_roots(project)
+    out: list[tuple[Path, bool]] = []
+    seen: set = set()
+    for root in _f5_project_roots(project):
+        try:
+            own = root.resolve() in own_roots
+        except OSError:
+            own = True
+        for rel in _F5_DOC_RELS:
+            p = root / rel
+            if not p.is_file():
+                continue
+            try:
+                key = p.resolve()
+            except OSError:
+                key = p
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((p, not own))
+    return out
+
+
+def _f5_claim_lines(path: Path):
+    """Yield (lineno, line) for claim-bearing lines, skipping history sections."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    skip_level = 0
+    in_fence = False
+    for i, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        h = _F5_HEADING_RE.match(line)
+        if h:
+            level = len(h.group(1))
+            if skip_level and level <= skip_level:
+                skip_level = 0
+            if not skip_level and _F5_SKIP_SECTION_RE.search(h.group(2)):
+                skip_level = level
+            continue
+        if skip_level:
+            continue
+        yield i, line
+
+
+def check_P48_index_claims(project: Path, reg: dict, res: Result) -> None:
+    """Numeric/status claims in the index docs are true on disk (FAIL/WARN).
+
+    Parses README.md / PROJECT_INDEX.md / Technical/PROJECT_INDEX.md /
+    (Technical/)Handoffs/CURRENT_STATUS.md and compares every
+    `N series`, `N/N certified|validated|passing`, `0 FAIL`, `N FAIL` and
+    `N published` claim against the registry and the doctor's own last
+    certification block. History/changelog/timeline/archive sections and fenced
+    code blocks are skipped; a line already carrying a `REVIEW-CORRECTION`
+    annotation is WARN ("annotated, pending rewrite"), never FAIL; a
+    certification claim with no doctor version + ISO date on or immediately
+    above the line is WARN. Tolerance: exact. Closes FRAMEWORK_GAP_MATRIX
+    `doc-claim-vs-disk` (257 findings).
+    """
+    fails: list[str] = []
+    warns: list[str] = []
+    total = len(reg.get("series", {}))
+    published = sum(1 for e in reg.get("series", {}).values()
+                    if isinstance(e, dict) and _f5_published(e))
+    cert = _f5_certification(project)
+    docs = _f5_doc_files(project)
+    if not docs:
+        res.add("P48", "WARN", True,
+                "no README/PROJECT_INDEX/CURRENT_STATUS document found — "
+                "no index claims to verify", [])
+        return
+
+    for path, project_level in docs:
+        rel = _static_rel(path, project)
+        prev = ""
+        for ln, line in _f5_claim_lines(path):
+            annotated = bool(_F5_CORRECTION_RE.search(line))
+            hits: list[tuple[str, str]] = []       # (claim text, measured summary)
+
+            for m in _F5_CLAIM_SERIES_RE.finditer(line):
+                n = int(m.group(1))
+                if n != total and n != published:
+                    hits.append((m.group(0),
+                                 f"{total} registered / {published} publish:true "
+                                 f"(registry series count)"))
+            for m in _F5_CLAIM_RATIO_RE.finditer(line):
+                num, den, word = int(m.group(1)), int(m.group(2)), m.group(3)
+                if den != published and den != total:
+                    hits.append((m.group(0),
+                                 f"{published} publish:true / {total} registered "
+                                 f"({word} denominator)"))
+                if cert and num == den and int(cert.get("failures") or 0) > 0:
+                    hits.append((m.group(0),
+                                 f"{cert.get('failures')} failure(s) in the last "
+                                 f"anu-doctor certification "
+                                 f"(doctor v{cert.get('doctor_version')} "
+                                 f"{cert.get('at')}) — N/N {word} is contradicted"))
+            zero = _F5_CLAIM_ZERO_FAIL_RE.search(line)
+            if zero:
+                if cert is None:
+                    warns.append(f'{rel}:{ln} — claim "{zero.group(0)}" vs measured '
+                                 f'no anu-doctor certification block on disk '
+                                 f'(unverifiable)')
+                elif int(cert.get("failures") or 0) != 0:
+                    hits.append((zero.group(0),
+                                 f"{cert.get('failures')} failure(s) in the last "
+                                 f"anu-doctor certification"))
+            for m in _F5_CLAIM_N_FAIL_RE.finditer(line):
+                n = int(m.group(1))
+                if n == 0:
+                    continue
+                if cert is not None and int(cert.get("failures") or 0) != n:
+                    hits.append((m.group(0),
+                                 f"{cert.get('failures')} failure(s) in the last "
+                                 f"anu-doctor certification"))
+            for m in _F5_CLAIM_PUBLISHED_RE.finditer(line):
+                n = int(m.group(1))
+                if n != published:
+                    hits.append((m.group(0), f"{published} publish:true series"))
+
+            for text, measured in hits:
+                item = (f'{rel}:{ln} — claim "{text.strip()}" vs measured '
+                        f'{measured}')
+                if annotated:
+                    warns.append(item + "  [REVIEW-CORRECTION annotated, "
+                                        "pending rewrite]")
+                elif project_level:
+                    warns.append(item + "  [project-level doc measured against a "
+                                        "nested module registry]")
+                else:
+                    fails.append(item)
+
+            if _F5_CERT_CLAIM_RE.search(line):
+                ctx = line + "\n" + prev
+                if not (_F5_DOCTOR_VER_RE.search(ctx) and _F5_ISO_DATE_RE.search(ctx)):
+                    warns.append(f"{rel}:{ln} — certification claim lacks doctor "
+                                 f"version/date: {line.strip()[:120]}")
+            prev = line
+
+    severity = "FAIL" if fails else "WARN"
+    ok = not fails and not warns
+    head = (f"{len(docs)} index doc(s); registry {total} series / "
+            f"{published} publish:true; certification "
+            f"{'present' if cert else 'absent'}")
+    detail = (f"every index claim matches the registry — {head}" if ok else
+              f"{len(fails)} false claim(s), {len(warns)} annotated/unverifiable "
+              f"claim(s) — {head}")
+    res.add("P48", severity, ok, detail, _f5_cap(fails + warns))
+
+
 CHECKS = {
     "P01": check_P01_dpr_coverage,
     "P02": check_P02_lpv_triad,
@@ -1887,6 +5883,7 @@ CHECKS = {
     "P30": check_P30_rollup_freshness,
     "P31": check_P31_dpr_status_sync,
     "P32": check_P32_validator_registry_match,
+    "P32b": check_P32b_refval_key_shape,
     "P33": check_P33_no_nested_git,
     "P34": check_P34_orphan_figures,
     "P35": check_P35_project_index,
@@ -1894,26 +5891,65 @@ CHECKS = {
     "P37": check_P37_data_repository_checkouts,
     "P38": check_P38_data_repository_hash_drift,
     "P39": check_P39_no_hardcoded_canonical_paths,
+    "P40": check_P40_round_trip_validator,
+    # ---- anchor independence by expected-red (doctor v2.12, item F6) ----
+    "P40b": check_P40b_anchor_independence,
+    "P41": check_P41_status_validator_consistency,
+    "P42": check_P42_predecessor_crosswalk_bijection,
+    "P43": check_P43_report_freshness,
+    # ---- static hygiene (doctor v2.9, item F3). P48/P50/P51 reserved. ----
+    "P45": check_P45_path_literals_resolve,
+    "P46": check_P46_no_silent_except,
+    "P47": check_P47_utf8_writers,
+    "P49": check_P49_no_secrets,
+    # ---- registry truth (doctor v2.10, item F4) ----
+    "P06b": check_P06b_status_taxonomy_estate,
+    "P29b": check_P29b_coverage_all_dialects,
+    "P44": check_P44_units_vs_source,
+    "P09b": check_P09b_data_authenticity,
+    # ---- publish surface & claim truth (doctor v2.11, item F5) ----
+    "P48": check_P48_index_claims,
+    "P50": check_P50_rights_carried,
+    "P51": check_P51_export_parity,
 }
 
 
-def run(project: Path, checks: list[str], strict: bool) -> int:
+def run(project: Path, checks: list[str], strict: bool,
+        write_matrix: bool = False, stamp: bool = False) -> int:
+    global WRITE_MATRIX
     reg = load_registry(project)
     if reg is None:
         print(f"ERROR: {project / 'series_registry.json'} not found.")
         return 2
+    try:
+        reg = normalize_registry(reg)
+    except UnsupportedRegistryLayout as e:
+        print(f"UNSUPPORTED-LAYOUT: {e}")
+        return 3
+
+    WRITE_MATRIX = bool(write_matrix)
 
     res = Result()
+    ran: list[str] = []
     for key in checks:
         if key not in CHECKS:
             print(f"  unknown check: {key}")
             continue
-        CHECKS[key](project, reg, res)
+        run_check(key, project, reg, res)
+        ran.append(key)
 
     print("=" * 60)
     print(f"  anu-doctor project — {project}")
     print("=" * 60)
     print(f"  registry: {len(reg.get('series', {}))} series")
+    if reg.get("_series_layout") == "list":
+        print(f"  series layout: array (normalized to "
+              f"{len(reg.get('series', {}))} keyed entries; doctor v{DOCTOR_VERSION})")
+    for note in reg.get("_shape_notes", [])[:10]:
+        print(f"  REGISTRY-LAYOUT: {note}")
+    extra_notes = len(reg.get("_shape_notes", [])) - 10
+    if extra_notes > 0:
+        print(f"  REGISTRY-LAYOUT: ...({extra_notes} more)")
     print()
 
     fails = 0
@@ -1936,6 +5972,10 @@ def run(project: Path, checks: list[str], strict: bool) -> int:
     print(f"  Summary: {fails} failures, {warns} warnings")
     print("=" * 60)
 
+    if stamp:
+        stamped = write_certification(project, ran, fails, warns)
+        print(f"  certification stamped -> {stamped}")
+
     if fails: return 1
     if strict and warns: return 1
     return 0
@@ -1947,14 +5987,25 @@ def main() -> int:
     p.add_argument("--check", default=",".join(CHECKS.keys()),
                    help="Comma-separated list of P##-checks to run (default: all)")
     p.add_argument("--strict", action="store_true", help="Fail on WARN-severity hits too")
-    p.add_argument("--emit-matrix", action="store_true",
-                   help="Write SERIES_CORRESPONDENCE_MATRIX.json into the audited "
-                        "project (P23). Off by default — the audit is read-only.")
+    p.add_argument("--write-matrix", "--emit-matrix", dest="write_matrix",
+                   action="store_true",
+                   help="Also write SERIES_CORRESPONDENCE_MATRIX.json into the project "
+                        "(P23). Off by default — the audit is read-only. "
+                        "`--emit-matrix` is a retained alias.")
+    p.add_argument("--stamp", action="store_true",
+                   help="Also write an anu_doctor_certification block into the project")
+    p.add_argument("--archived-roots", default="",
+                   help="Comma-separated project-root names that have been archived or "
+                        "renamed; P45 FAILs on any path literal naming one. Empty by "
+                        "default (also settable via $ANU_ARCHIVED_ROOTS).")
     args = p.parse_args()
-    global EMIT_MATRIX
-    EMIT_MATRIX = args.emit_matrix
     checks = [c.strip() for c in args.check.split(",") if c.strip()]
-    return run(Path(args.project).resolve(), checks, args.strict)
+    if args.archived_roots.strip():
+        global ARCHIVED_ROOTS
+        ARCHIVED_ROOTS = tuple(r.strip() for r in args.archived_roots.split(",")
+                               if r.strip())
+    return run(Path(args.project).resolve(), checks, args.strict,
+               write_matrix=args.write_matrix, stamp=args.stamp)
 
 
 if __name__ == "__main__":

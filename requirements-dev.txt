@@ -1,0 +1,10 @@
+# Anu Framework — dependencies for running the self-tests in tests/.
+#
+#   python -m pip install -r requirements-dev.txt
+#   python -m pytest -q tests
+#
+# The checkers themselves (skills/anu-doctor/*.py and their tools/ wrappers) are
+# stdlib-only; this file exists solely so the test suite can run. `requirements.txt`
+# carries what the shipped generator scripts need at runtime.
+
+pytest>=7.0

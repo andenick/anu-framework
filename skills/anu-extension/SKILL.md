@@ -1,16 +1,16 @@
 ---
 name: anu-extension
-version: "3.5"
-description: Framework for maximally faithful data series extension with live API data. Extension methodology is defined here; implementation lives in Anu Replicator P## processing scripts. v3.5 integrates with the central `DIVERGENCE_REGISTER.json` (via `_shared/divergences.py`) so extension-time divergences are visible to anu-review D13 alongside ingestion and manual-adjustment divergences. EPRs are authored per-series by the agent (no batch automation — each EPR documents a substantive methodology decision).
-when-to-use: User needs to extend historical data series with modern API data from FRED, BEA, BLS, or other sources; scaffold a cohort of EPRs in batch; or log an extension-phase divergence to the project register.
-search-hints: extension extend series api fred bea bls modern data update batch epr cohort divergence splice
-argument-hint: [action] [series_id]
-allowed-tools: Read, Write, Grep, Glob, LS, WebSearch, Shell
+version: "4.2"
+description: "Framework for maximally faithful data series extension with live API data. Defines methodology, EPR documentation, divergence tracking, vintage pinning, and certification. Extension logic is implemented in Anu Replicator P## processing scripts. Integrates with DIVERGENCE_REGISTER.json — always instantiated once any series is extended, where an empty array is a valid state — so extension-time divergences are visible to anu-review D13. EPRs are authored per-series by the agent. Stage 4 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+when-to-use: "User needs to extend historical data series with modern API data from FRED, BEA, BLS, or other sources; author EPRs; or log an extension-phase divergence to the project register."
+search-hints: "extension extend series api fred bea bls modern data update epr divergence splice faithfulness certification vintage pin"
+argument-hint: "[action] [series_id]"
+allowed-tools: Read, Write, Grep, Glob, WebSearch, Bash
 requires: anu-ingestion, anu-research
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Extension Standard v3.5: Maximum Faithfulness Data Extension Framework
+# Anu Extension v4.2: Maximum Faithfulness Data Extension Framework
 
 A rigorous framework for extending economic data series with complete fidelity to original construction methodology. Every extension must be traceable, documented, and validated.
 
@@ -20,7 +20,49 @@ A rigorous framework for extending economic data series with complete fidelity t
 
 **Stage 4 — EXTENSION.** Runs after ingestion (Stage 3) and before replication (Stage 5).
 
-This follows the canonical stage sequence in `anu-build/SKILL.md`. The "Anu Framework Context" block further down this file still carries the older stage numbering that predates that sequence; where the two disagree, the canonical sequence governs.
+This follows the canonical stage sequence in `anu-build/SKILL.md`. The "Anu Framework Context" block further down this file restates the same position.
+
+---
+
+## Binary State (canonical)
+
+A series is **either extended or not**, and the registry's `extension` object is the single authoritative descriptor of that state. When a series carries a this-project extension, the `extension` block MUST be the populated source of truth — there is no alternative channel: no `via_subseries: true` flag, no implicit extension by naming convention.
+
+### Detecting the extended state — REGISTRY FIELDS, never subseries name suffixes
+
+The extended state is detected from **registry fields**, not from subseries ID name suffixes. A series is treated as extended if **any** of these field signals is present:
+
+1. `series.extension` is non-null (`!= null` and `!= {}`), **or**
+2. `series.year_range_extension` is non-null / non-empty (a populated post-source-period range), **or**
+3. **any** subseries carries a `role` beginning with `extension_` (canonical roles: `extension_raw`, `extension_reindexed`).
+
+> **Do NOT key the invariant on subseries ID suffixes** (`-EXT`, `-COMBINED`, `-F`, `-ext`, `-A`…`-D`). Naming conventions vary across projects — some extend through lettered `-A`/`-B`/`-C`/`-D` columns plus a lowercase `-ext` column and a populated `year_range_extension` — and case-sensitive suffix matching silently misses them. A name-based check of exactly this kind let more than a dozen genuinely-extended live-API series pass while carrying `extension: null`: the invariant it was meant to guarantee was defeated in the one case it existed for. **Field-based detection is mandatory.** A vintage manifest flag such as `pinned_fetch_active: true` is a corroborating live-API signal, but it is not itself the invariant trigger.
+
+**When extended** (any field signal present):
+
+- the `extension` object MUST be populated with all required fields — `api`, `api_series_id`, `frequency`, `aggregation`, `splice_year`, `splice_method`, `output_subseries`, `combined_subseries`, `vintage_policy`, `provenance{...}`;
+- `series.status` MUST be `validated_book_and_extension` (or its `_partial` form);
+- the raw and re-indexed extension subseries MUST carry `role: extension_raw` / `role: extension_reindexed`;
+- an EPR MUST exist at `Technical/docs/series/{sid}_EPR.md` with all six provenance fields populated.
+
+A field signal present alongside `extension: null` — or alongside a mismatched non-extension status — is a **FAIL** under the framework's project-mode checker. The canonical block must be made truthful; suppressing the signal is not a fix.
+
+**When not extended**: `extension: null`; `series.status` is one of `book_period_validated`, `study_complete`, `data_unavailable`, `pending:<dep>`, `book_period_partial:<reason>`; no populated `year_range_extension`; no subseries with an `extension_*` role; and no EPR file, except the No-Extension EPR that some statuses require.
+
+### External-study exemption (`xs_class: external_study`)
+
+An `xs_class: external_study` series — a replication of another study's own series — MAY carry a non-null `extension` block **describing the source study's own extension**, rather than a this-project temporal extension. To disambiguate, every such block MUST set `extension.performed_by`:
+
+| Value | Meaning |
+|-------|---------|
+| `"source_study"` | The block documents the external study's own extension and provenance. The series carries **no this-project extension** and MAY keep `status: study_complete`. It is **exempt** from the this-project requirements above — no `validated_book_and_extension` status, no this-project EPR, no extension subseries roles. |
+| `"this_project"` | This project performed the extension. The full this-project requirements apply exactly as for a primary series. |
+
+`performed_by` is **required** whenever an `external_study` series carries a non-null `extension`; if absent, the checker WARNs and default-interprets it as `source_study` pending annotation. For all non-`external_study` series, `performed_by` is implicitly `this_project`.
+
+This exemption resolves a real spec self-contradiction: `study_complete` *required* an EPR whose canonical input is the `provenance` block, while the binary invariant *forbade* a non-null `extension`. Under a permissive registry schema the block is a legitimate provenance carrier, and `performed_by` is what tells a reader which kind of extension it describes.
+
+See [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) § Extension Binary Invariant.
 
 ---
 
@@ -65,7 +107,19 @@ This skill produces five concrete artifacts. Every extension session yields thes
 | 2 | **EXTENSION_LOG.json** | `{Project}/Technical/ANU_REPLICATOR/data/final-data/logs/EXTENSION_LOG.json` | JSON | Per-series object keyed by `S###`: `{api, api_series_id, splice_year, splice_method, faithfulness, run_timestamp, source_url, divergence_ids}`. | `anu-ledger` (artifact coverage), `anu-publish` (scrub check) |
 | 3 | **Updated `series_registry.json` extension block** | `{Project}/Technical/series_registry.json` (canonical) and `{Project}/Technical/ANU_REPLICATOR/config/series_registry.json` (mirror) | JSON | Per-series `extension` object: `{api, api_series_id, splice_year, splice_method, units_match, reference_values}`. Must be `null` for non-extendable series (cross-sectional, theoretical, derived). | Replicator P## scripts, validation suite |
 | 4 | **Extended subseries data** | `{Project}/Technical/ANU_REPLICATOR/data/raw-data/api/` and `data/final-data/chopped/` | JSON cache + CSV columns | Cached API response (one file per fetch); the extended subseries appear as `S###-EXT`, `S###-COMBINED`, and where applicable `S###-F` columns in the chopped CSV. | `anu-chopped`, `anu-extenbook`, `anu-visualize` |
-| 5 | **Divergence Register entries** | `{Project}/Technical/docs/DIVERGENCE_REGISTER.json` | JSON | Per-divergence: `{adr_id, series_id, category, description, impact, resolution_status, resolution_date}`. Created when a methodology divergence is discovered during extension. | `anu-review` (D6 + D13), human decision log |
+| 5 | **Divergence Register** | `{Project}/Technical/docs/DIVERGENCE_REGISTER.json` | JSON | Per-divergence: `{adr_id, series_id, category, description, impact, resolution_status, resolution_date}`. **Always present once any series in the project is extended** — see below. | `anu-review` (D6 + D13), human decision log |
+
+**The Divergence Register is unconditional, not conditional.** `DIVERGENCE_REGISTER.json` is required as soon as *any* series in the project is extended, regardless of whether a divergence crosses the >5% significance threshold. It is Output #5 and the machine-readable input to `anu-review` D13 — not an artifact that appears only when something goes wrong.
+
+**An empty register is a valid, expected state.** When no significant divergence exists, the file MUST still be instantiated:
+
+```json
+{"schema_version": "1.0", "project": "<name>", "divergences": []}
+```
+
+Significant divergences (>5% impact, or a methodological break) populate the `divergences[]` array with ADR entries. A project-provided generator script — typically a `generate_divergence_register.py` in the project's own tooling — can seed the file from the registry's extension blocks and any machine-readable EPR divergence statistics, emitting a skeleton for the agent to complete where those statistics are not machine-readable; a `--dry-run` mode lets it preview a register for a read-only project.
+
+This removes an ambiguity that previously let D13's own input silently not exist: the file was listed as an unconditional output, yet gated as if it were conditional, so a project with no divergences shipped no register at all and D13 had nothing to read.
 
 **Sync requirement.** When `series_registry.json` is updated, the canonical copy at `{Project}/Technical/series_registry.json` and the replicator mirror at `{Project}/Technical/ANU_REPLICATOR/config/series_registry.json` must remain identical. The `anu-extension` skill is responsible for keeping both in sync at the end of every session.
 
@@ -342,6 +396,7 @@ After completing methodology research, assess whether any divergences require lo
      - Document options for resolution
    - If minor (<5% impact, same core methodology):
      - Note in EPR but do not log as formal divergence
+   - **The register file itself is always present** once the project has any extension. An ADR entry is added only for significant divergences, but the file exists — as `{"divergences": []}` if there are none — so D13 always has its input. Seed or refresh it with the project's register generator.
 
 4. **Continue Extension**
    - Divergences do NOT block extension
@@ -619,6 +674,30 @@ Every extension using API data must document:
 5. **Parameters** - Any transform parameters (e.g., frequency conversion)
 6. **Response Hash** - SHA256 of raw response for verification
 
+### Vintage Pinning
+
+A live-API extension (FRED, BEA, BLS) is **not reproducible unless the vintage it was fetched at is pinned.** Latest-vintage fetches drift on every agency revision, so a byte-stable re-run becomes impossible and any reproduction hash becomes meaningless.
+
+Record, per `series × api_id`, the shipped retrieval date and the realtime (vintage) date to pin, in a project vintage manifest — `config/VINTAGE_MANIFEST.json` — and route every loader through a single pin-resolution helper (`realtime_window(series_id, api_id)`) that fetches with `realtime_start == realtime_end == <pin>`. A loader that has no registered pin must **warn loudly and fall back to latest**, explicitly marking that fetch non-reproducible; it must never ship unpinned silently. Gate coverage with a check asserting that every live-API loader has a manifest entry.
+
+**Hard-won semantics — read before setting a pin:**
+
+- A pin is a **per-`(series, id)` shipped retrieval date, not a blanket campaign date.** Each id carries its own retrieval date, and those dates commonly differ across ids within one series.
+- The realtime end date **also gates which observation months exist**, not merely which revision you receive. Pinning to a date *later* than the shipped fetch pulls extra partial-year months, which changes partial-year averages and breaks byte-reproduction. Pin = shipped retrieval date is what reproduces the shipped Chopped CSV exactly.
+- A deliberate vintage refresh is a **separate, logged decision**, with a numeric-change record and recoverable pre-refresh pins — never an accident of picking the wrong pin date.
+
+A reference implementation is a `config/VINTAGE_MANIFEST.json` plus a `code/utils/vintage_manifest.py` helper inside the project's own tooling; neither ships with this skill.
+
+### Splice-Continuity Validation
+
+Step 8's transition analysis is the author-time splice check. Its machine-enforced companion is the **splice-continuity guard**: for any source-period→extension series, flag a level break at the splice year when
+
+```
+|Δ across splice| > max( 3 × σ(trailing 5 within-source-period YoY % changes), 5% )
+```
+
+The `extension` block *is* the trigger — the splice year comes from `extension.splice_year` — so no additional registry block is needed. This is the check that catches a silent source→extension discontinuity that a round-trip validator cannot see: a real campaign shipped a series with a −22% level break at its splice year, and every round-trip check passed, because the break was faithfully reproduced on both sides.
+
 ### Live Pull Workflow
 
 1. **Load API Configuration**
@@ -742,6 +821,7 @@ Available in `templates/`:
 | Template | Purpose |
 |----------|---------|
 | `EPR_TEMPLATE.md` | Extension Provenance Record |
+| `ADR_TEMPLATE.md` | Divergence ADR (Analytical Divergence Record) |
 | `TRANSITION_ANALYSIS_TEMPLATE.md` | Transition analysis report |
 | `METHODOLOGY_COMPARISON_TEMPLATE.md` | Old vs new methodology |
 | `EXTENSION_CERTIFICATION_TEMPLATE.md` | Final certification |
@@ -768,10 +848,11 @@ Key changes:
 - Prerequisites updated: requires Anu Ingestion v3.0 and Anu Research v1.0
 - EPRs reference research.json entries for methodology comparison
 - Uses dash notation for series IDs (S001-EXT, not S001_EXT)
-- **Dual extension columns**: Every extended series produces two columns in chopped CSVs:
+- **Dual extension columns**: Every extended series produces two columns in chopped CSVs. The **`role` field — not the ID suffix — is the machine-readable extension signal**, so a project may use any ID convention as long as the roles are set:
   - `S###-EXT` (role: `extension_raw`) — raw API data in native units from the splice year onward
   - `S###-F` (role: `extension_reindexed`) — API data re-indexed to match the previous subsource at the splice point
   - Re-indexing formula: `S###-F[t] = prev_subsource[splice_year] * (API[t] / API[splice_year])`
+  - Projects using lettered or lowercase extension columns (`-A`…`-D`, `-ext`) MUST still stamp `role: extension_raw` / `role: extension_reindexed` on the extension subseries, so the binary invariant stays detectable without relying on the suffix
 - **Automatic subsource registration**: A project-specific generator script reads `series_registry.json` extension blocks and auto-generates `SUBSOURCE_METADATA.json` entries with `is_extension: true` for both `-EXT` and `-F` columns
 
 ## Visualization Requirements
@@ -794,15 +875,30 @@ These requirements are validated by the Anu Review D10b quality checklist item Q
 
 ## Integration with Anu Framework
 
-| Skill | Relationship |
-|-------|-------------|
-| **Anu Ingestion** | Prerequisite — registry and DPRs must exist |
-| **Anu Research** | Prerequisite — research.json provides methodology context |
-| **Anu Replicator** | P## scripts implement extension logic defined here |
-| **Anu Chopped** | Extended series written to Chopped format |
-| **Anu Extenbook** | Extension columns visible in Extenbook |
-| **Anu Visualize** | Extension traces must be visible as separate chart traces (see Visualization Requirements) |
-| **Anu Review** | D6 EPR Completeness dimension; D10b Q5 validates extension visibility |
+| Skill | Relationship | Artifact flow |
+|-------|-------------|---------------|
+| **Anu Ingestion** (Stage 3) | Upstream — the registry and DPRs must exist | `series_registry.json`, `S###_DPR.md` → extension prerequisites |
+| **Anu Research** (Stage 1) | Upstream — the research JSON provides methodology context | `S###_research.json` → EPR methodology comparison |
+| **Anu Replicator** (Stage 5) | Implementer — P## scripts implement the extension logic defined here | registry `extension` config → P## execution |
+| **Anu Chopped** (Stage 6a) | Consumer — extended series are written to Chopped format | `S###-EXT`, `S###-F` columns in chopped CSVs |
+| **Anu Extenbook** (Stage 6b) | Consumer — extension columns are visible in the workbook | extension data → Extenbook sheets |
+| **Anu Visualize** (Stage 7) | Consumer — extension traces appear as separate chart traces | Visualization Requirements enforced (D10b Q5, D10c, Q7) |
+| **Anu Review** | Scorer — D6 EPR Completeness; D10b Q5 extension visibility; D13 divergence tracking | `S###_EPR.md`, `DIVERGENCE_REGISTER.json` → review scores |
+| **Anu Build** | Orchestrator — Extension is Stage 4 | stage gate checked before Stage 5 |
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade file | Trigger | Content written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (plan, extend, certify, log-divergence, …) | `{action, series_id, timestamp, status, faithfulness_score, certification}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of extension decisions, splice rationale, and methodology comparison |
+| `ANU_LEDGER.json` | Stage 4 completion for a series or cohort | Patch: `extension_coverage` updated; EPR counts refreshed; divergence tally updated |
+
+Must also update on completion: the `series_registry.json` extension config, if the methodology changed; then regenerate the Ledger (`/anu-ledger generate`).
+
+---
 
 ## Acceptance Gates
 
@@ -822,6 +918,11 @@ An extension is accepted when all of the following hold. Every threshold below i
 | EPR present | Every series with `extension` != `null` has an EPR before `anu-publish` ships; `anu-ledger` raises `missing_epr` otherwise | Outputs section |
 | Registry sync | Canonical registry and the Replicator mirror are identical at end of session | Outputs section |
 | Extension visibility | `-EXT` and `-F` columns exist in the chopped CSV and appear as separate, labelled traces with `source_url` | Visualization Requirements; `anu-review` D10b Q5 / D10c |
+| Binary state truthful | The registry's `extension` block agrees with the field signals — `extension` non-null, `year_range_extension` populated, or any `extension_*` subseries role. A signal with `extension: null` is a FAIL | Binary State |
+| External-study disambiguation | Any `external_study` series with a non-null `extension` sets `extension.performed_by` to `source_study` or `this_project` | Binary State |
+| Divergence register present | `DIVERGENCE_REGISTER.json` exists once any series is extended — an empty `{"divergences": []}` is valid — and every significant (>5% impact) divergence is entered as an ADR | Outputs; Step 5.5 |
+| Vintage pinned | Every live-API loader has a `config/VINTAGE_MANIFEST.json` entry; an unpinned fetch warns loudly and is marked non-reproducible | Vintage Pinning |
+| Splice continuity | No unexplained level break at the splice year: `\|Δ across splice\| <= max(3σ of trailing 5 within-source-period YoY changes, 5%)`, or the break is documented as a divergence | Splice-Continuity Validation |
 
 Divergences do **not** block acceptance: a logged divergence proceeds as CERTIFIED WITH NOTES (Step 5.5).
 
@@ -842,22 +943,38 @@ Divergences do **not** block acceptance: a logged divergence proceeds as CERTIFI
 | 9 | Merge extension values into the composite series without emitting separate `-EXT` and `-F` columns | The extension becomes invisible in the app and in the Extenbook; D10b Q5 fails |
 | 10 | Treat a discovered divergence as a blocker and abandon the extension | Divergences are logged (ADR-###), not fatal — the extension proceeds with notes |
 | 11 | Ship an extended series without its EPR | `anu-ledger` raises `missing_epr` and `anu-publish` is gated |
+| 12 | Detect the extended state from subseries ID suffixes rather than registry fields | Case-sensitive suffix matching silently misses projects that use other naming conventions; the invariant is defeated exactly where it was needed |
+| 13 | Leave `DIVERGENCE_REGISTER.json` absent because no divergence crossed the threshold | `anu-review` D13 has no input and reports nothing rather than reporting "clean"; instantiate the file with an empty array |
+| 14 | Ship a live-API extension without a vintage pin | The fetch drifts on the next agency revision and the extension stops being reproducible; register the pin or mark the fetch non-reproducible in the open |
+| 15 | Hardcode a shared data repository's internal path instead of consuming a checkout | Bypasses the checkout's provenance manifest and drift detection; consume through the checkout contract |
+
+---
+
+## Data Repository Integration
+
+Extension pulls live data from a canonical source. Where that source is held by a shared, versioned data repository rather than fetched project-locally, two cases apply:
+
+**Case A — the repository has a live collector for the source.** Re-run the collector to refresh the canonical copy, refresh the project's `Inputs/<Repository>/[SOURCE]/` checkout, then run the extension. The EPR records the repository source identifier and the new inventory-snapshot timestamp alongside the usual API provenance fields.
+
+**Case B — the repository's copy of that source is static, with no live collector.** The series cannot be extended through the repository until a collector is added or restored. Either propose the collector, or document the extension limitation in the EPR and leave the series unextended — an unextendable series is `book_period_validated`, never a silently stale one.
+
+If a repository later exposes a direct API, Case A becomes a direct call and the EPR field structure is unchanged. Projects with no shared repository fetch from the public agency API directly, under the Core Philosophy 5 replicability rule; either way, **never route API data through an internal, proprietary, or non-public intermediary.**
 
 ---
 
 ## Anu Framework Context
 
-- **Pipeline Stage**: 3 (EXTENSION)
-- **Upstream**: Stage 2 Ingestion
-- **Downstream**: Stage 4 Replication
-- **Adequacy Relevance**: L3 (Data Availability) — extension requires the API/data sources L3 verified
-- **Key Handoff**: Creates EPRs consumed by Extenbook, Review; updates series_registry.json extension config
+- **Pipeline Stage**: 4 (EXTENSION)
+- **Upstream**: Stage 3 Ingestion
+- **Downstream**: Stage 5 Replication
+- **Adequacy Relevance**: L3 (Data Availability) — extension requires the API/data sources that Layer 3 verified
+- **Key Handoff**: Creates EPRs consumed by Extenbook and Review; updates the `series_registry.json` extension config; creates the `DIVERGENCE_REGISTER.json` entries consumed by Review D13
 
 ## Documentation Contract
 
 | Aspect | Detail |
 |--------|--------|
-| **Creates** | `S###_EPR.md`, `EXTENSION_LOG.json`, `DIVERGENCE_REGISTER.json` entries |
+| **Creates** | `S###_EPR.md`, `EXTENSION_LOG.json`, `DIVERGENCE_REGISTER.json` (always, once anything is extended) |
 | **Expects** | `S###_DPR.md` (from anu-ingestion), `series_registry.json` with extension config, `S###_research.json` |
 | **Must Update on Completion** | Update `series_registry.json` extension config if methodology changed. Regenerate Ledger (`/anu-ledger generate`) |
 
@@ -882,15 +999,18 @@ Divergences do **not** block acceptance: a logged divergence proceeds as CERTIFI
 | 3.3 | 2026-04-07 | Version bump for Anu Framework v11.0 alignment (format unchanged) |
 | 3.4 | 2026-05-13 | Outputs section tightened to enumerate five concrete artifacts (EPR, EXTENSION_LOG.json, registry block, extended subseries, Divergence Register) |
 | 3.5 | 2026-05-15 | Integrated with the central `DIVERGENCE_REGISTER.json` (via `_shared/divergences.py`) so extension-time divergences are visible to `anu-review` D13 alongside ingestion and manual-adjustment divergences. The `batch-create-epr` idea was considered and rejected: EPRs are content-heavy documents (each documents a methodology choice, splice rationale, and concept-match justification) that benefit from per-series authoring; batch templating would produce uniform-looking shells that hide the methodology decisions. |
+| 4.0 | 2026-05-16 | Rewritten to the framework common template: machine-listed Inputs/Outputs, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table; pipeline stage renumbered to Stage 4. All substantive content preserved, including the 10-step workflow, API integration, visualization requirements, divergence tracking and the certification system. |
+| 4.1 | 2026-07-02 | Added **Vintage Pinning**, with the hard-won realtime-date semantics — a pin is a per-`(series, id)` shipped retrieval date, not a campaign date, and the realtime end date also gates which observation months exist — and **Splice-Continuity Validation**, the machine-enforced companion to Step 8's transition analysis. Both additive. |
+| 4.2 | 2026-09-05 | **Binary-state remediation.** (1) The extended state is now detected from **registry fields** — `extension` non-null, `year_range_extension` populated, or any subseries `role` beginning `extension_` — and **never** from subseries ID name suffixes, closing the case-sensitive `-EXT`/`-COMBINED` escape that let a dozen-plus genuinely-extended live-API series pass while carrying `extension: null`. (2) Added the **external-study exemption**: an `xs_class: external_study` series may carry a non-null `extension` describing the *source study's* own extension, marked `extension.performed_by: "source_study"` versus `"this_project"`, resolving the `study_complete`-requires-EPR versus binary-invariant self-contradiction. (3) `DIVERGENCE_REGISTER.json` is now **unconditionally required once any series is extended**, with an empty `{"divergences": []}` as a valid state, reconciling the unconditional-output-versus-conditional-gate ambiguity that let D13's input silently not exist. Also added: `role` (not ID suffix) named as the machine-readable extension signal, `ADR_TEMPLATE.md` in the template table, a Documentation Cascade Writes table, a Data Repository Integration section, five acceptance gates and four anti-patterns covering binary state, the register, vintage pins and splice continuity. |
 
 ---
 
 ## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
-- [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) — the formal `series_registry.json` schema.
+- [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) — the formal `series_registry.json` schema, including the Extension Binary Invariant.
 - [`DATA_PROVENANCE_STANDARDS.md`](../../docs/DATA_PROVENANCE_STANDARDS.md) — DPR / EPR / FPR / VPR record specs.
 
 ---
 
-*Part of the Anu Framework v12.2 — Maximum Faithfulness Data Extension*
+*Part of the Anu Framework v12.3 — Maximum Faithfulness Data Extension*

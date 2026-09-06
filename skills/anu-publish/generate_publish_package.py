@@ -3,8 +3,9 @@
 
 Transforms an internal Anu Framework project into a clean, publishable
 GitHub export: scrubbed replication code, final data, README, CITATION.cff,
-LICENSE, and a machine-readable MANIFEST.json. Runs the P01-P15
-pre-publication validation gate and writes an optional PUBLISH_AUDIT.json.
+LICENSE, and a machine-readable MANIFEST.json. Runs the P01-P17
+pre-publication validation gate (P16 rights carriage, P17 export-vs-registry
+parity) and writes an optional PUBLISH_AUDIT.json.
 
 This is the canonical implementation of the ``/anu-publish package`` and
 ``/anu-publish validate`` commands.
@@ -12,7 +13,7 @@ This is the canonical implementation of the ``/anu-publish package`` and
 Usage:
     python generate_publish_package.py <project_root>
         [--profile data-only|data+pipeline|data+pipeline+viz|full|web]
-        [--version X.Y.Z] [--json]
+        [--version X.Y.Z] [--json] [--layout layout.json] [--dry-run]
 
 Profiles (each classic profile is a superset of the one before):
     data-only          final-data CSVs + codebook + README + CITATION.cff + LICENSE
@@ -33,6 +34,7 @@ Part of the Anu Framework v12.2 — see anu-publish/SKILL.md.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -63,8 +65,14 @@ SECRET_PATTERNS = [
 ]
 # Drive-letter paths must not be preceded by an alphanumeric — otherwise the
 # `s:` inside `https://` (any URL scheme) false-positives as a drive letter.
+# A LOWER-case drive letter additionally needs a second separator, because a
+# single lower-case letter before a colon is far more often a Python name than
+# a drive: `except Exception as e:\n` inside a quoted string literal read as
+# `e:\` and failed the gate. An upper-case drive letter still matches on its
+# own, so no real absolute path stops being caught.
 ABS_PATH_PATTERN = re.compile(
-    r"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|/home/|/Users/|\\\\[A-Za-z])")
+    r"(?:(?<![A-Za-z0-9])(?:[A-Z]:[\\/]|[a-z]:[\\/][^\s\"'`]*[\\/])"
+    r"|/home/|/Users/|\\\\[A-Za-z])")
 # Organization-specific deny-list (P11). Deliberately EMPTY in the published
 # framework: a hard-coded list of an organization's private directory names,
 # tool names, project codenames and usernames is itself a disclosure of those
@@ -204,6 +212,84 @@ def first_existing(*candidates: Path) -> Path | None:
     return None
 
 
+def resolve_layout(project: Path, registry: dict,
+                   layout_arg: str | None) -> dict:
+    """Resolve source directories, honouring an optional --layout JSON override.
+
+    Returns {replicator_dir, chopped_dir, extenbooks_dir, docs_dir} as absolute
+    Paths (or None where nothing was found). The JSON override keys are relative
+    to the project root; unspecified keys auto-detect across the known layouts:
+
+      * canonical  the replicator's own ``data/final-data`` tree
+      * flat       sibling ``chopped``, ``extenbooks`` and ``replicator`` dirs
+
+    This lets a project whose tree does not match the canonical replicator
+    layout publish without a manual re-mirror.
+    """
+    override = {}
+    if layout_arg:
+        override = json.loads(Path(layout_arg).read_text(encoding="utf-8"))
+
+    def pick(key: str, *candidates: Path) -> Path | None:
+        if override.get(key):
+            return project / override[key]
+        return first_existing(*candidates)
+
+    pname = str(registry.get("project", "Project")).lower()
+    replicator = pick(
+        "replicator_dir",
+        project / "Technical" / f"{pname}-replicator",
+        project / "Technical" / "replicator",
+        project / "Technical" / "ANU_REPLICATOR",
+    )
+    repl_final = (replicator / "data" / "final-data") if replicator else None
+    chopped = pick(
+        "chopped_dir",
+        project / "Technical" / "chopped",
+        project / "Technical" / "ANU_REPLICATOR" / "data" / "final-data" / "chopped",
+        *([repl_final / "chopped"] if repl_final else []),
+    )
+    extenbooks = pick(
+        "extenbooks_dir",
+        project / "Technical" / "extenbooks",
+        project / "Technical" / "ANU_REPLICATOR" / "data" / "final-data" / "extenbooks",
+        *([repl_final / "extenbooks"] if repl_final else []),
+    )
+    docs = pick("docs_dir", project / "Technical" / "docs")
+    return {
+        "replicator_dir": replicator,
+        "chopped_dir": chopped,
+        "extenbooks_dir": extenbooks,
+        "docs_dir": docs,
+    }
+
+
+def dry_run_report(project: Path, registry: dict, profile: str,
+                   layout: dict) -> int:
+    """Print the resolved layout + would-copy counts WITHOUT writing anything."""
+    print(f"Anu Publish — DRY RUN [profile: {profile}]  project: {project}")
+    print("  resolved layout:")
+    for key in ("replicator_dir", "chopped_dir", "extenbooks_dir", "docs_dir"):
+        p = layout[key]
+        status = "OK " if (p and p.exists()) else "MISSING"
+        print(f"    {key:15s} [{status}] {p}")
+    published = _published_series(registry)
+    chopped = layout["chopped_dir"]
+    if chopped and chopped.exists():
+        n = sum(1 for sid in published if (chopped / f"{sid}.csv").exists()
+                or (chopped / f"{sid}_chopped.csv").exists())
+        print(f"  chopped CSVs present for {n}/{len(published)} published series")
+    docs = layout["docs_dir"]
+    if docs and docs.exists():
+        n_dpr = sum(1 for sid in published
+                    if (docs / "series" / f"{sid}_DPR.md").exists())
+        n_exp = sum(1 for sid in published
+                    if (docs / "explainers" / f"{sid}_EXPLAINER.md").exists())
+        print(f"  DPRs present: {n_dpr}   explainers present: {n_exp}")
+    print("  DRY RUN — no files written.")
+    return 0
+
+
 # --------------------------------------------------------------------------
 # Report
 # --------------------------------------------------------------------------
@@ -291,6 +377,8 @@ def scrub_export(export_dir: Path) -> dict:
     for item in sorted(export_dir.rglob("*")):
         if not item.is_file():
             continue
+        if item.name == "PUBLISH_AUDIT.json":
+            continue  # audit artifact is self-referential (its own schema field names)
         if item.suffix.lower() not in TEXT_SUFFIXES:
             continue
         rel = str(item.relative_to(export_dir)).replace("\\", "/")
@@ -549,7 +637,7 @@ def write_gitignore(export_dir: Path) -> None:
 # --------------------------------------------------------------------------
 
 def assemble_export(project: Path, registry: dict, version: str,
-                    profile: str) -> tuple[Path, dict]:
+                    profile: str, layout: dict | None = None) -> tuple[Path, dict]:
     """Build the export directory for the given profile.
 
     Returns (export_dir, stats) where stats records per-section file counts.
@@ -566,7 +654,8 @@ def assemble_export(project: Path, registry: dict, version: str,
           f"[profile: {profile}]")
     print(f"  output: {export_dir}")
 
-    replicator = first_existing(
+    layout = layout or resolve_layout(project, registry, None)
+    replicator = layout["replicator_dir"] or first_existing(
         project / "Technical" / f"{project_name.lower()}-replicator",
         project / "Technical" / "ANU_REPLICATOR",
     )
@@ -578,8 +667,8 @@ def assemble_export(project: Path, registry: dict, version: str,
     final_series = final_data / "series"
     if final_series.exists():
         n_data += copy_glob(final_series, ["*_final.csv"], data_dst / "series")
-    chopped = final_data / "chopped"
-    if chopped.exists():
+    chopped = layout["chopped_dir"] or (final_data / "chopped")
+    if chopped and chopped.exists():
         n_data += copy_glob(chopped, ["*_chopped.csv"], data_dst / "chopped")
     # Codebook — look in a prior Drive package or the final-data reports dir.
     codebook = first_existing(
@@ -623,7 +712,7 @@ def assemble_export(project: Path, registry: dict, version: str,
 
     # ----- per-series docs (full only) -----
     if profile == "full":
-        docs_series = project / "Technical" / "docs" / "series"
+        docs_series = (layout["docs_dir"] or (project / "Technical" / "docs")) / "series"
         n_docs = copy_glob(docs_series,
                            ["*_DPR.md", "*_EPR.md", "*_DECOMPOSITION.md"],
                            export_dir / "docs" / "series")
@@ -709,8 +798,8 @@ def write_data_dictionary(export_dir: Path, registry: dict) -> int:
     return len(rows)
 
 
-def assemble_web_export(project: Path, registry: dict,
-                        version: str) -> tuple[Path, dict]:
+def assemble_web_export(project: Path, registry: dict, version: str,
+                        layout: dict | None = None) -> tuple[Path, dict]:
     """Build the `web` export consumed by vizsite-family build_cache.py.
 
     Contents: publish-filtered registry, chopped CSVs, per-series parquet,
@@ -745,7 +834,8 @@ def assemble_web_export(project: Path, registry: dict,
         json.dumps(pub_registry, indent=2), encoding="utf-8")
 
     # ----- chopped CSVs + parquet (published series only) -----
-    chopped_src = first_existing(
+    layout = layout or resolve_layout(project, registry, None)
+    chopped_src = layout["chopped_dir"] or first_existing(
         project / "Technical" / "chopped",
         project / "Technical" / "ANU_REPLICATOR" / "data" / "final-data" / "chopped",
     )
@@ -776,7 +866,7 @@ def assemble_web_export(project: Path, registry: dict,
     print(f"  data_dictionary  {stats['dictionary_rows']} rows")
 
     # ----- explainers + scrubbed DPRs (published series only) -----
-    docs_src = project / "Technical" / "docs"
+    docs_src = layout["docs_dir"] or (project / "Technical" / "docs")
     n_exp = n_dpr = 0
     for sid in sorted(published):
         exp = docs_src / "explainers" / f"{sid}_EXPLAINER.md"
@@ -871,12 +961,464 @@ def write_manifest(export_dir: Path, registry: dict, version: str,
 
 
 # --------------------------------------------------------------------------
-# Pre-publication validation gate (P01-P15)
+# Gate helpers — rights carriage (P16) and export parity (P17)
+#
+# NOTE ON NAMESPACES: these P## ids belong to THIS script's publish gate
+# (P01-P17) and are unrelated to the anu-doctor project checks of the same
+# number. The doctor's P50/P51 run the same two predicates against an export
+# already on disk; these run them against the export being written.
+# --------------------------------------------------------------------------
+
+GATE_RIGHTS_RE = re.compile(
+    r"(?i)licen[cs]e|rights|redistribut|personal communication|not cleared|"
+    r"USER.?GATE|licensing_gate|crown|non-?commercial|CC[- ]BY|restricted")
+# A strict subset: the three forms that mean "this must not ship".
+GATE_WITHHOLD_RE = re.compile(
+    r"(?i)redistribution[\"']?\s*[:=]\s*[\"']?\s*(?:no|false)\b|"
+    r"not cleared|USER.?GATE")
+GATE_RIGHTS_FIELD_KEYS = ("rights", "license", "licence", "licensing_gate",
+                          "license_note", "licence_note", "rights_statement",
+                          "usage_rights", "redistribution", "license_url")
+GATE_DATA_SUFFIXES = {".csv", ".parquet", ".xlsx", ".xls"}
+GATE_DATA_DIRS = ("data", "chopped", "parquet", "chopped_csv", "chopped_parquet",
+                  "chopped_xlsx", "data_parquet", "data_csv", "xlsx", "excel",
+                  "data/chopped", "data/parquet", "data/final-data")
+GATE_CSV_DIRS = ("chopped", "chopped_csv", "data", "data_csv", "data/chopped",
+                 "data/final-data")
+GATE_PARQUET_DIRS = ("parquet", "chopped_parquet", "data_parquet", "data/parquet")
+GATE_XLSX_DIRS = ("xlsx", "excel", "chopped_xlsx")
+GATE_ARTIFACT_KEY_RE = re.compile(
+    r"(?i)^(?:n_|num_|count_|total_)?(?:chopped_|data_|series_)?"
+    r"(csv|parquet|xlsx|excel|chopped)(?:_files?|_count)?$")
+GATE_PUBLISH_FLAG_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_|count_)?publish_?(true|false)$")
+GATE_EXCLUDED_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_)?excluded$")
+GATE_REGISTERED_KEY_RE = re.compile(
+    r"(?i)^(?:series_|registry_|datasets?_|n_|total_)?"
+    r"(?:registered|registry_entries|entries|in_registry)$")
+GATE_SERIES_COUNT_KEYS = {
+    "series", "series_total", "series_count", "total_series", "n_series",
+    "total", "count", "series_published", "series_exported", "series_shipped",
+    "series_in_export", "exported", "published", "datasets", "datasets_published",
+    "datasets_total", "n_datasets",
+}
+GATE_NON_SERIES_STEMS = {"data_dictionary", "codebook", "provenance", "manifest",
+                         "crosswalk", "readme", "index", "metadata", "llms",
+                         "series_registry", "web_manifest", "publish_audit",
+                         "divergence_register", "subseries_metadata",
+                         "bundle_manifest", "changelog", "license"}
+GATE_MANIFEST_NAMES = ("WEB_MANIFEST.json", "MANIFEST.json")
+GATE_REGISTRY_COPY_RELS = ("series_registry.json", "config/series_registry.json",
+                           "anu/series_registry.json")
+GATE_DICTIONARY_RELS = ("data_dictionary.csv", "data/data_dictionary.csv",
+                        "data/codebook.csv", "codebook.csv")
+GATE_SID_COL_RE = re.compile(r"(?i)^\s*(series_id|series|sid|id|dataset|dataset_id)\s*$")
+GATE_RIGHTS_COL_RE = re.compile(r"(?i)^\s*(rights|licen[cs]e|licen[cs]e_note|"
+                                r"licensing_gate|rights_statement|usage_rights)\s*$")
+GATE_NON_SERIES_DIRS = {"chopped", "parquet", "xlsx", "excel", "csv",
+                        "chopped_csv", "chopped_parquet", "chopped_xlsx",
+                        "final-data", "docs", "bundles", "code", "figures",
+                        "metadata", "config", "anu", "raw", "intermediate",
+                        "__pycache__"}
+GATE_MAX_ITEMS = 10
+
+
+def _gate_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except Exception:                    # noqa: BLE001 — unreadable = unverifiable
+        return None
+
+
+def _gate_entry_id(obj: dict) -> str | None:
+    for k in ("series_id", "id", "sid", "dataset", "dataset_id", "name"):
+        v = obj.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return None
+
+
+def _gate_export_files(export_dir: Path) -> dict:
+    """{data dir -> one entry per shipped series} (file-per-series OR dir-per-series)."""
+    out: dict = {}
+    for rel in GATE_DATA_DIRS:
+        d = export_dir / rel
+        if not d.is_dir():
+            continue
+        items: list[Path] = []
+        try:
+            entries = list(d.iterdir())
+        except OSError:
+            continue
+        for p in entries:
+            if p.is_file():
+                if p.suffix.lower() in GATE_DATA_SUFFIXES:
+                    items.append(p)
+                continue
+            if not p.is_dir() or p.name.lower() in GATE_NON_SERIES_DIRS:
+                continue
+            try:
+                if any(c.is_file() and c.suffix.lower() in GATE_DATA_SUFFIXES
+                       for c in p.iterdir()):
+                    items.append(p)
+            except OSError:
+                continue
+        if items:
+            out[rel] = items
+    return out
+
+
+def _gate_manifest_records(export_dir: Path) -> tuple[dict, dict]:
+    """({manifest name -> object}, {series id -> per-series record})."""
+    manifests: dict = {}
+    records: dict = {}
+    for name in GATE_MANIFEST_NAMES:
+        p = export_dir / name
+        if not p.is_file():
+            continue
+        obj = _gate_json(p)
+        if not isinstance(obj, dict):
+            continue
+        manifests[name] = obj
+        for key in ("series", "series_list", "datasets", "tables", "series_index"):
+            blk = obj.get(key)
+            if isinstance(blk, list):
+                for it in blk:
+                    if isinstance(it, str) and it.strip():
+                        records.setdefault(it.strip(), {})
+                    elif isinstance(it, dict):
+                        sid = _gate_entry_id(it)
+                        if sid:
+                            records.setdefault(sid, it)
+            elif isinstance(blk, dict):
+                for sid, it in blk.items():
+                    records.setdefault(str(sid), it if isinstance(it, dict) else {})
+    return manifests, records
+
+
+def _gate_registry_copy(export_dir: Path) -> tuple[Path | None, dict]:
+    for rel in GATE_REGISTRY_COPY_RELS:
+        p = export_dir / rel
+        if not p.is_file():
+            continue
+        obj = _gate_json(p)
+        if not isinstance(obj, dict):
+            continue
+        series = obj.get("series")
+        if isinstance(series, dict):
+            return p, {str(k): (v if isinstance(v, dict) else {})
+                       for k, v in series.items()}
+        if isinstance(series, list):
+            out = {}
+            for it in series:
+                if isinstance(it, dict):
+                    sid = _gate_entry_id(it)
+                    if sid:
+                        out.setdefault(sid, it)
+            return p, out
+    return None, {}
+
+
+def _gate_export_ids(export_dir: Path) -> set:
+    ids: set = set()
+    for _rel, files in _gate_export_files(export_dir).items():
+        for p in files:
+            stem = p.stem
+            low = stem.lower()
+            if low in GATE_NON_SERIES_STEMS or low.startswith("bundle"):
+                continue
+            ids.add(stem)
+    _manifests, records = _gate_manifest_records(export_dir)
+    ids |= set(records)
+    return ids
+
+
+def _gate_match_id(stem: str, known: set) -> str | None:
+    if stem in known:
+        return stem
+    for base in (stem.split("-")[0], re.split(r"[._]", stem)[0]):
+        if base and base in known:
+            return base
+    return None
+
+
+def _gate_dictionary(export_dir: Path) -> tuple[Path | None, dict, int, int | None]:
+    """(path, {sid -> has rights value}, data-row count, distinct categories)."""
+    for rel in GATE_DICTIONARY_RELS:
+        p = export_dir / rel
+        if not p.is_file():
+            continue
+        try:
+            with p.open(encoding="utf-8", errors="replace", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+        except Exception:                # noqa: BLE001
+            return p, {}, 0, None
+        cols = [c for c in (rows[0].keys() if rows else []) if c]
+        sid_col = next((c for c in cols if GATE_SID_COL_RE.match(c)), None)
+        rights_cols = [c for c in cols if GATE_RIGHTS_COL_RE.match(c)]
+        cat_col = next((c for c in cols
+                        if re.match(r"(?i)^\s*(category|categories|group|topic|"
+                                    r"section)\s*$", c)), None)
+        rights: dict = {}
+        for r in rows:
+            sid = (r.get(sid_col) or "").strip() if sid_col else ""
+            if not sid:
+                continue
+            ok = any((r.get(c) or "").strip() for c in rights_cols)
+            rights[sid] = rights.get(sid, False) or ok
+        cats = (len({(r.get(cat_col) or "").strip() for r in rows
+                     if (r.get(cat_col) or "").strip()}) if cat_col else None)
+        return p, rights, len(rows), cats
+    return None, {}, 0, None
+
+
+def _gate_linked_blocks(registry: dict, entry: dict) -> list:
+    refs: set = set()
+    for k in ("study", "study_id", "source_id", "source_ids", "sources",
+              "citation", "citations", "dataset", "group", "source_key"):
+        v = entry.get(k)
+        if isinstance(v, str) and v.strip():
+            refs.add(v.strip())
+        elif isinstance(v, list):
+            refs |= {x.strip() for x in v if isinstance(x, str) and x.strip()}
+    if not refs:
+        return []
+    out = []
+    for topk in ("_studies", "studies", "sources", "sources_detail", "citations",
+                 "_sources", "licenses", "licences"):
+        blk = registry.get(topk)
+        if isinstance(blk, dict):
+            for kk, vv in blk.items():
+                if str(kk) in refs:
+                    out.append(vv)
+        elif isinstance(blk, list):
+            for it in blk:
+                if isinstance(it, dict) and (_gate_entry_id(it) in refs
+                                             or str(it.get("study_id")) in refs):
+                    out.append(it)
+    return out
+
+
+def _gate_rights_text(registry: dict, entry: dict) -> str:
+    try:
+        return json.dumps([entry] + _gate_linked_blocks(registry, entry),
+                          default=str, ensure_ascii=False)
+    except Exception:                    # noqa: BLE001
+        return str(entry)
+
+
+def _gate_has_rights_field(obj) -> bool:
+    if not isinstance(obj, dict):
+        return False
+    for k in GATE_RIGHTS_FIELD_KEYS:
+        v = obj.get(k)
+        if isinstance(v, str) and v.strip():
+            return True
+        if isinstance(v, (dict, list)) and v:
+            return True
+    return False
+
+
+def _gate_rights_findings(export_dir: Path, registry: dict) -> list[str]:
+    """P16 predicate — rights/licence terms that the export drops."""
+    out: list[str] = []
+    exported_raw = _gate_export_ids(export_dir)
+    known = set(registry.get("series", {}))
+    exported = {hit for hit in (_gate_match_id(s, known) for s in exported_raw)
+                if hit is not None}
+    _manifests, records = _gate_manifest_records(export_dir)
+    dict_path, dict_rights, _rows, _cats = _gate_dictionary(export_dir)
+    for sid in sorted(exported):
+        entry = registry.get("series", {}).get(sid)
+        if not isinstance(entry, dict):
+            continue
+        text = _gate_rights_text(registry, entry)
+        m = GATE_RIGHTS_RE.search(text)
+        if not m:
+            continue
+        w = GATE_WITHHOLD_RE.search(text)
+        if w:
+            out.append(f"withhold: {sid} source says '{w.group(0)}' but the "
+                       f"export ships it")
+        if _gate_has_rights_field(records.get(sid)) and dict_rights.get(sid):
+            continue
+        missing = []
+        if not _gate_has_rights_field(records.get(sid)):
+            missing.append("manifest" if records
+                           else "manifest (no per-series records)")
+        if not dict_rights.get(sid):
+            missing.append(dict_path.name if dict_path is not None
+                           else "data_dictionary.csv (absent)")
+        out.append(f"{sid}: source carries rights/licence terms ('{m.group(0)}') "
+                   f"but no rights value in {', '.join(missing)}")
+    # publish:true series carrying withhold text but absent from the export are
+    # correctly withheld — nothing to report.
+    return out
+
+
+def _gate_recompute_count(key: str, ctx: dict):
+    k = key.lower()
+    if "dictionary" in k or k in ("dict_rows", "rows_dictionary"):
+        return [ctx["dict_rows"]]
+    # Counts of things the shipped FILES cannot be counted into (subseries,
+    # columns, observations, rows, bytes) are unverifiable here — never guessed.
+    if any(t in k for t in ("subseries", "sub_series", "column", "observation",
+                            "obs_", "datapoint", "row", "cell", "byte",
+                            "figure", "table")):
+        return None
+    m = GATE_ARTIFACT_KEY_RE.match(key)
+    if m:
+        art = m.group(1).lower()
+        if art == "parquet":
+            return [ctx["parquet"]]
+        if art in ("xlsx", "excel"):
+            return [ctx["xlsx"]]
+        return [ctx["csv"]]
+    if k == "categories":
+        return None if ctx["categories"] is None else [ctx["categories"]]
+    pf = GATE_PUBLISH_FLAG_KEY_RE.match(key)
+    if pf:
+        return [ctx["excluded"] if pf.group(1).lower() == "false"
+                else ctx["published"]]
+    if GATE_EXCLUDED_KEY_RE.match(key):
+        return [ctx["excluded"]]
+    if GATE_REGISTERED_KEY_RE.match(key):
+        return [ctx["registered"]]
+    if k in GATE_SERIES_COUNT_KEYS:
+        return [ctx["exported_raw"], ctx["exported"], ctx["data_ids"],
+                ctx["published"], ctx["registered"]]
+    m = re.match(r"^(?:primary_|total_|n_|count_|num_)?([A-Z]{1,3})$", key)
+    if m:
+        pre = m.group(1)
+        return [sum(1 for sid in ctx["ref_ids"]
+                    if re.match(rf"^{pre}\d", str(sid)))]
+    return None
+
+
+def _gate_count_findings(export_dir: Path, ctx: dict) -> list[str]:
+    out: list[str] = []
+    sources: list[tuple[str, dict]] = []
+    manifests, _records = _gate_manifest_records(export_dir)
+    sources += list(manifests.items())
+    copy_path, _copy_ids = _gate_registry_copy(export_dir)
+    if copy_path is not None:
+        obj = _gate_json(copy_path)
+        if isinstance(obj, dict):
+            sources.append((copy_path.name, obj))
+    for name, obj in sources:
+        blocks: list[tuple[str, dict]] = []
+        for blk_key in ("counts", "files", "count", "series_by_prefix"):
+            blk = obj.get(blk_key)
+            if isinstance(blk, dict):
+                blocks.append((blk_key, blk))
+        top = {k: v for k, v in obj.items()
+               if k in ("series_published", "series_excluded", "file_count",
+                        "series_total", "series_count")}
+        if top:
+            blocks.append(("", top))
+        for blk_key, blk in blocks:
+            for key, val in blk.items():
+                if isinstance(val, bool) or not isinstance(val, int):
+                    continue
+                want = _gate_recompute_count(key, ctx)
+                if want is None or val in want:
+                    continue
+                label = f"{blk_key}.{key}" if blk_key else key
+                out.append(f"{name}: {label} declared {val}, recomputed {want[0]} "
+                           f"from the shipped files")
+    return out
+
+
+def _gate_parity_findings(export_dir: Path, registry: dict) -> list[str]:
+    """P17 predicate — the three export-vs-registry parity tests."""
+    out: list[str] = []
+    all_ids = set(registry.get("series", {}))
+    published = set(_published_series(registry))
+    raw_ids = _gate_export_ids(export_dir)
+
+    mapped: set = set()
+    foreign: list[str] = []
+    for stem in sorted(raw_ids):
+        hit = _gate_match_id(stem, all_ids)
+        if hit is None:
+            foreign.append(stem)
+        else:
+            mapped.add(hit)
+    if not raw_ids:
+        out.append("no series data files and no manifest series records — "
+                   "export parity unverifiable")
+    else:
+        extra = sorted((mapped - published) | set(foreign))
+        missing = sorted(published - mapped)
+        if extra:
+            out.append(f"{len(extra)} exported id(s) not publish:true in the "
+                       f"registry [{', '.join(extra[:8])}]")
+        if missing:
+            out.append(f"{len(missing)} publish:true series not in the export "
+                       f"[{', '.join(missing[:8])}]")
+
+    files = _gate_export_files(export_dir)
+
+    def n(rels):
+        return sum(len(files.get(r, [])) for r in rels)
+
+    data_ids = set()
+    for _rel, fl in files.items():
+        for p in fl:
+            low = p.stem.lower()
+            if low in GATE_NON_SERIES_STEMS or low.startswith("bundle"):
+                continue
+            data_ids.add(p.stem)
+    _dp, _dr, dict_rows, cats = _gate_dictionary(export_dir)
+    copy_path, copy_ids = _gate_registry_copy(export_dir)
+    ctx = {
+        "parquet": n(GATE_PARQUET_DIRS),
+        "csv": n(GATE_CSV_DIRS),
+        "xlsx": n(GATE_XLSX_DIRS),
+        "dict_rows": dict_rows,
+        "categories": cats,
+        "excluded": len(all_ids) - len(published),
+        "published": len(published),
+        "registered": len(all_ids),
+        "exported": len(mapped),
+        "exported_raw": len(raw_ids),
+        "data_ids": len(data_ids),
+        "ref_ids": set(copy_ids) or mapped,
+    }
+    out += _gate_count_findings(export_dir, ctx)
+
+    if copy_ids:
+        leaked = []
+        for sid, e in sorted(copy_ids.items()):
+            if e.get("publish") is not False:
+                continue
+            if str(e.get("status") or "").strip().startswith("data_unavailable"):
+                continue
+            leaked.append(sid)
+        if leaked:
+            out.append(f"shipped {copy_path.name} carries {len(leaked)} "
+                       f"publish:false entr(ies) that are not data_unavailable "
+                       f"tombstones [{', '.join(leaked[:8])}]")
+    return out
+
+
+def _gate_detail(items: list[str], clean: str) -> str:
+    if not items:
+        return clean
+    head = "; ".join(items[:GATE_MAX_ITEMS])
+    more = (f" ...({len(items) - GATE_MAX_ITEMS} more)"
+            if len(items) > GATE_MAX_ITEMS else "")
+    return f"{len(items)} finding(s): {head}{more}"
+
+
+# --------------------------------------------------------------------------
+# Pre-publication validation gate (P01-P17)
 # --------------------------------------------------------------------------
 
 def validate_export(export_dir: Path, profile: str, scrub_hits: dict,
                     registry: dict | None = None) -> Report:
-    """Run the P01-P15 pre-publication gate. Returns a populated Report."""
+    """Run the P01-P17 pre-publication gate. Returns a populated Report."""
     report = Report()
     has_pipeline = profile not in ("data-only", "web")
 
@@ -1060,6 +1602,33 @@ def validate_export(export_dir: Path, profile: str, scrub_hits: dict,
                    else f"{len(leaked_series)} unpublished series files leaked: "
                         + ", ".join(leaked_series[:5]))
 
+    # P16 — RIGHTS_CARRIED: licence/rights terms recorded anywhere on a series
+    # (its entry, or a source/citation/study block it references) must survive
+    # into the export, per series, in BOTH the manifest and the data dictionary.
+    # A source that says `redistribution: no` / `not cleared` / `USER GATE` and
+    # ships anyway is a `withhold` finding. FAIL on the public web profile,
+    # WARN on the classic (internal-replication) profiles.
+    if registry is not None:
+        rights_items = _gate_rights_findings(export_dir, registry)
+        report.add("P16_RIGHTS_CARRIED",
+                   "FAIL" if profile == "web" else "WARN",
+                   not rights_items,
+                   _gate_detail(rights_items,
+                                "every rights-bearing exported series carries "
+                                "its terms into the manifest and dictionary"))
+
+    # P17 — EXPORT_PARITY: (a) exported id set == registry publish:true set,
+    # both directions; (b) every counts.* integer in the manifests / shipped
+    # registry copy recomputed from the shipped files; (c) the shipped registry
+    # copy carries no publish:false entry that is not a data_unavailable
+    # tombstone.
+    if registry is not None:
+        parity_items = _gate_parity_findings(export_dir, registry)
+        report.add("P17_EXPORT_PARITY", "FAIL", not parity_items,
+                   _gate_detail(parity_items,
+                                "export series set, declared counts and shipped "
+                                "registry copy all match the source registry"))
+
     return report
 
 
@@ -1103,6 +1672,14 @@ def main() -> int:
     parser.add_argument("--version", help="Publish package version (e.g. 1.0.0)")
     parser.add_argument("--json", action="store_true",
                         help="Write PUBLISH_AUDIT.json with the full audit")
+    parser.add_argument("--layout", default=None,
+                        help="JSON layout override {chopped_dir, extenbooks_dir, "
+                             "replicator_dir, docs_dir} (paths relative to the "
+                             "project root) for trees that do not match the "
+                             "canonical replicator layout")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Resolve the layout and report would-copy counts "
+                             "without writing anything (read-only)")
     args = parser.parse_args()
 
     project = Path(args.project_root).resolve()
@@ -1130,11 +1707,16 @@ def main() -> int:
     cfg = registry.get("drive_config", {})
     version = args.version or cfg.get("publish_version") or cfg.get("drive_version", "1.0.0")
 
+    layout = resolve_layout(project, registry, args.layout)
+
+    if args.dry_run:
+        return dry_run_report(project, registry, args.profile, layout)
+
     if args.profile == "web":
-        export_dir, stats = assemble_web_export(project, registry, version)
+        export_dir, stats = assemble_web_export(project, registry, version, layout)
     else:
         export_dir, stats = assemble_export(project, registry, version,
-                                            args.profile)
+                                            args.profile, layout)
 
     # Scrub the assembled tree before manifesting.
     print()
@@ -1149,7 +1731,7 @@ def main() -> int:
           f"{manifest['total_bytes'] / 1024 / 1024:.1f} MB")
 
     print()
-    print("-- Pre-publication gate (P01-P15) --")
+    print("-- Pre-publication gate (P01-P17) --")
     report = validate_export(export_dir, args.profile, scrub_hits, registry)
     report.print_summary()
 

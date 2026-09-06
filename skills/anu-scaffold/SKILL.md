@@ -7,7 +7,7 @@ search-hints: "scaffold generate code stub loader processor validator template r
 allowed-tools: Read, Write, Glob, Bash
 argument-hint: "[generate|list-templates] [--series SID | --cohort NAME] [--template direct_column|derived|matrix_summary]"
 requires: anu-ingestion
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
 # Anu Scaffold v2.1
@@ -196,4 +196,4 @@ When scaffolding an L## loader template for a data-repository source (content_ty
 
 ---
 
-*Part of the Anu Framework v12.0 — Comprehensive Data Construction Framework*
+*Part of the Anu Framework v12.3 — Comprehensive Data Construction Framework*

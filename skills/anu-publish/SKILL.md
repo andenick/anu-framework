@@ -1,16 +1,16 @@
 ---
 name: anu-publish
-version: "2.1"
-description: "Publication pipeline that transforms internal Anu Framework projects into clean, publishable artifacts. Handles scrubbing (API keys, absolute machine paths, organization-internal references via a configurable deny-list; absolute-path and internal-reference leaks are FAIL-severity), packaging (data-only, data+pipeline, data+pipeline+viz, full, plus the web profile — the formal Anu→website export contract with parquet + data_dictionary + WEB_MANIFEST), validation (pre-publication gate P01-P15), and formatting (README, CITATION.cff, LICENSE). Ships generate_publish_package.py and audit.py."
-when-to-use: "User wants to prepare a data project for public release, scrub sensitive data from a repo, validate a package for publication, or generate publication artifacts (CITATION.cff, LICENSE)"
-search-hints: "publish release package scrub validate public repo github export citation license audit publish-ignore"
+version: "2.3"
+description: "Publication pipeline that transforms internal Anu Framework projects into clean, publishable artifacts. Handles scrubbing (API keys, absolute machine paths, organization-internal references via a configurable deny-list; absolute-path and internal-reference leaks are FAIL-severity), packaging (data-only, data+pipeline, data+pipeline+viz, full, plus the web profile — the formal Anu→website export contract with parquet + data_dictionary + WEB_MANIFEST), validation (pre-publication gate P01-P17, including rights carried into the export and export-vs-registry parity), and formatting (README, CITATION.cff, LICENSE). Ships generate_publish_package.py, generate_package_registry.py, audit.py and scrub_dprs.py."
+when-to-use: "User wants to prepare a data project for public release, scrub sensitive data from a repo, validate a package for publication, build a replication-package registry, or generate publication artifacts (CITATION.cff, LICENSE)"
+search-hints: "publish release package scrub validate public repo github export citation license audit publish-ignore rights parity package registry"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 argument-hint: "[audit|package|validate] [project] [profile]"
 requires: anu-replicator, anu-chopped
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Publish v2.1
+# Anu Publish v2.3
 
 **Stage 8a — DISTRIBUTION (Publish)**
 
@@ -58,7 +58,7 @@ Stage 8a — DISTRIBUTION (Publish)
 
 ## Generator Scripts
 
-This skill ships two executables alongside this SKILL.md:
+This skill ships four executables alongside this SKILL.md:
 
 **`audit.py`** — canonical implementation of `/anu-publish audit`. Walks the project tree, applies any `.publish_ignore` exclusion rules, greps every remaining text file for internal references. Exit non-zero on findings. Runs BEFORE `package` so agents identify leaks early.
 
@@ -90,6 +90,21 @@ python generate_publish_package.py <project_root> \
 ```
 
 It reads `{project}/Technical/series_registry.json` for `drive_config` metadata (project name, author, institution, license, original work, repo URL) and writes a clean GitHub export to `{project}/Outputs/{Project}_Publish_v{VERSION}/` (replacing any existing directory at that version). The `web` profile writes to `{project}/Outputs/{Project}_Web_v{VERSION}/` instead.
+
+**`generate_package_registry.py`** (v2.3) — the generic **replication-package** generator described in [`docs/ANU_PACKAGE_SCHEMA.md`](../../docs/ANU_PACKAGE_SCHEMA.md) §6. It reads a project's canonical registry — object-keyed or array-form, both dialects handled — and writes a schema-1.1 `anu/series_registry.json` covering the `publish:true` set plus `data_unavailable` tombstones.
+
+```bash
+python generate_package_registry.py --project <project_root> \
+    --out <repo>/anu/series_registry.json [--check]
+```
+
+Three properties matter and are tested: it is **deterministic** (two runs on the same inputs differ only in `generated_at`), `--check` is **read-only** (it regenerates in memory, diffs against the committed file ignoring `generated_at`, and exits 1 with a field-level diff), and it **never infers metadata the source registry does not record** — a missing licence is reported as missing, not filled in. `anu-doctor` D20 runs its `--check` when a package names it as its generator.
+
+**`scrub_dprs.py`** — emits publication-safe copies of per-series DPRs for the cases where a scrubbed DPR *is* what should ship (the `full` profile, transparency bundles). The preferred remediation remains shipping the Anu Explainer and excluding raw DPRs. It strips HTML comments, replaces relative workspace paths with plain-English source names via a substitution map (`--subs-map`), neutralises internal jargon, and keeps methodology substance verbatim. **Idempotent** — a second pass is a no-op. Run `audit.py` over the output to confirm the scrub is clean.
+
+```bash
+python scrub_dprs.py --docs-dir <docs/series> --out-dir <scrubbed> [--subs-map map.json]
+```
 
 ## Publication Profiles
 
@@ -180,7 +195,7 @@ If not already present, generate:
 
 ## Phase 3: Validate (`/anu-publish validate`)
 
-Pre-publication gate — the `generate_publish_package.py` generator runs checks **P01-P15**. FAIL-severity checks must all pass; WARN-severity checks should be reviewed before release. The generator exits non-zero on any FAIL.
+Pre-publication gate — the `generate_publish_package.py` generator runs checks **P01-P17** (P16/P17 added in v2.3). FAIL-severity checks must all pass; WARN-severity checks should be reviewed before release. The generator exits non-zero on any FAIL. (These P-ids are the publish gate's own namespace; anu-doctor's project-mode P-ids are a different series — its P50/P51 mirror P16/P17 here.)
 
 | Check | Severity | Description |
 |-------|----------|-------------|
@@ -199,6 +214,8 @@ Pre-publication gate — the `generate_publish_package.py` generator runs checks
 | P13_DICTIONARY_PRESENT | FAIL (`web`) | `data_dictionary.csv` present — mandatory for every public dataset per `ANU_NAMING_STANDARD.md` |
 | P14_UNITS_DECLARED | FAIL | Every published series + subseries declares units; `mixed_*` unit strings banned (declare per-subseries units — `UNITS_VALIDATION_STANDARD.md`) |
 | P15_NO_UNPUBLISHED_SERIES | FAIL (`web`) | No `publish: false` series data files in the web export |
+| P16_RIGHTS_CARRIED | FAIL (`web`) / WARN (classic) | v2.3 — every exported series whose source or citation carries rights text (`licen[cs]e`, `rights`, `redistribut`, `personal communication`, `not cleared`, `USER GATE`, `licensing_gate`, `crown`, `non-commercial`, `CC-BY`, `restricted`) has a non-empty per-series `rights` value in BOTH the manifest record and `data_dictionary.csv`; a series whose source says `redistribution: no` / `not cleared` / `USER GATE` must be **withheld**, not relabelled under a blanket licence |
+| P17_EXPORT_PARITY | FAIL | v2.3 — exported series id set == registry `publish:true` set (reported in both directions); every `counts.*` integer in the manifests and the shipped registry copy recomputed from the shipped files (unverifiable keys skipped, never guessed); the shipped registry copy carries no `publish:false` entry that is not a `data_unavailable` tombstone |
 
 Deeper checks that require executing the pipeline — `DRY_RUN_PASSES` (`python replicate.py --dry-run` exits 0), `VALIDATION_PASSES` (all V## checks pass), `REQUIREMENTS_COMPLETE` (imports cross-checked against `requirements.txt`), and `NO_SYNTHETIC_DATA` (no `np.random` or placeholders) — are run by the `/anu-publish audit` phase, not the static package gate.
 
@@ -293,7 +310,7 @@ references:
 
 | Gate | Criteria | Effect |
 |------|----------|--------|
-| PUBLISH-READY | All P01-P12 FAIL-severity checks pass, audit.py returns 0 | Package is ready for `git init` + push |
+| PUBLISH-READY | All P01-P17 FAIL-severity checks pass, audit.py returns 0 | Package is ready for `git init` + push |
 | WARN-CLEAN | All FAIL checks pass, all WARN checks also pass | Package is pristine — no caveats |
 | NOT READY | Any FAIL-severity check fails | Package must not be published; fix blocking issues first |
 
@@ -332,7 +349,7 @@ references:
 | 1 | Ship `api_keys.env` or `.env` files with real values | Secret leak; always ship `.env.example` only |
 | 2 | Leave absolute machine paths (drive letters, home directories, UNC shares) in exported code | Breaks on any other machine; use `pathlib` relative resolution |
 | 3 | Include `__pycache__/`, `.git/`, `.claude/`, `.codex/` in the export | Bloat and internal artifacts; the generator excludes these automatically |
-| 4 | Claim >80% completion without a passing P01-P12 gate | The gate is the objective measure; subjective estimates are unreliable |
+| 4 | Claim >80% completion without a passing P01-P17 gate | The gate is the objective measure; subjective estimates are unreliable |
 | 5 | Skip the audit phase and go straight to packaging | Audit catches secrets and internal references before they reach the export |
 | 6 | Include synthetic or placeholder data in the export | Every value must trace to a published source; `data_unavailable` series are excluded, not faked |
 | 7 | Include HANDOFF_*.md or PROGRESS_LOG.md in the export | Internal workflow artifacts; replace with CHANGELOG.md |
@@ -350,13 +367,16 @@ Published manifests MUST pin the data repository version at construction time. B
 | 1.2 | 2026-05-15 | Added `audit.py` as canonical pre-publication scrub implementation; formalized `.publish_ignore` exclusion manifest with documented FAIL/WARN scrub pattern set. Friction-Point-4 absorbed from the reference-replication build experience. |
 | 2.0 | 2026-05-16 | Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 8a — DISTRIBUTION Publish), machine-listed Inputs/Outputs tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. All substantive content preserved including audit phases, packaging profiles, P01-P12 gate, and templates. |
 | 2.1 | 2026-06-10 | Scrub hardening + the web export contract. **P10 (absolute paths) and P11 (internal refs) promoted WARN→FAIL** (workspace paths had shipped to the public web under WARN). audit.py FAIL pattern coverage extended to every absolute-path form. P12 now also rejects internal staging dirs (`inputs_bundled/`, `SalvagedInputs/`). New **`web` packaging profile** — publish-filtered registry + chopped CSV + parquet + generated `data_dictionary.csv` + explainers + scrubbed DPRs + `WEB_MANIFEST.json` (downloads contract: CSV + parquet only). New gates: P13 DICTIONARY_PRESENT (web), P14 UNITS_DECLARED (no `mixed_*` units), P15 NO_UNPUBLISHED_SERIES (web). |
+| 2.3 | 2026-09-05 | **Rights and parity gates.** The gate runs **P01–P17**: **P16_RIGHTS_CARRIED** — every exported series whose source or citation carries rights text must ship a per-series `rights` value in both the manifest record and `data_dictionary.csv`, and a series recorded as `redistribution: no` / `not cleared` / `USER GATE` must be withheld rather than relabelled under a blanket licence; **P17_EXPORT_PARITY** — the exported id set equals the registry `publish:true` set in both directions, every `counts.*` integer in the manifests and the shipped registry copy is recomputed from the shipped files, and the shipped registry copy carries no `publish:false` entry that is not a `data_unavailable` tombstone. Both close defect classes measured in real exports: restricted sources shipped under a blanket licence, an export shipping more ids than its registry held, and a manifest carrying another project's count. New **`generate_package_registry.py`** — the generic replication-package generator of [`docs/ANU_PACKAGE_SCHEMA.md`](../../docs/ANU_PACKAGE_SCHEMA.md) §6: an object- or array-form project registry becomes a schema-1.1 `anu/series_registry.json` covering the `publish:true` set plus `data_unavailable` tombstones; deterministic, with a read-only `--check` mode and a leak guard, and it never infers metadata the source registry does not record. anu-doctor mirrors P16/P17 as project-mode P50/P51, and its framework check D20 enforces the package contract across an estate. |
 
 ---
 
 ## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
+- [`ANU_PACKAGE_SCHEMA.md`](../../docs/ANU_PACKAGE_SCHEMA.md) — the replication-package contract `generate_package_registry.py` emits and anu-doctor D20 enforces.
+- [`GATE_DESIGN.md`](../../docs/GATE_DESIGN.md) — why an unarmed gate must report as unarmed rather than green.
 
 ---
 
-*Part of the Anu Framework v12.2 — Publication Pipeline*
+*Part of the Anu Framework v12.3 — Publication Pipeline*

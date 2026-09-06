@@ -1,18 +1,18 @@
 ---
 name: anu-chopped
-version: "2.0"
-description: Machine-readable CSV output format with structured metadata. Validates and generates Anu Chopped CSVs with Row 1 metadata, Row 2 column IDs, and Row 3+ data. Includes subsource metadata generation for visualization. Use when creating, validating, or reading Chopped data files.
-when-to-use: User needs to generate, validate, or read machine-readable CSV output files from data construction
-search-hints: chopped csv output machine readable data format metadata validate
-argument-hint: [action] [target]
+version: "3.0"
+description: "Machine-readable CSV output format with structured metadata. Validates and generates Anu Chopped CSVs with Row 1 metadata, Row 2 column IDs, and Row 3+ data. Supports both wide-form and long-form layouts, subsource metadata generation for visualization, and Concurrent Series (CS) column conventions. Stage 6a of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+when-to-use: "User needs to generate, validate, or read machine-readable CSV output files from data construction, or generate the per-column subsource metadata file for visualization."
+search-hints: "chopped csv output machine readable data format metadata validate subsource concurrent series wide long"
+argument-hint: "[action] [target]"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 requires: anu-replicator
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Chopped Standard v2.0
+# Anu Chopped v3.0
 
-The machine-readable CSV format for the Anu Framework. Formalizes the 3-row structure (metadata, headers, data) as a universal standard for data construction projects.
+The machine-readable CSV format for the Anu Framework. Formalizes the 3-row structure (metadata, headers, data) as a universal standard for data construction projects. **Two layouts are valid** — wide-form and long-form — and each project declares which one it uses.
 
 ---
 
@@ -20,7 +20,41 @@ The machine-readable CSV format for the Anu Framework. Formalizes the 3-row stru
 
 **Stage 6a — OUTPUT**, the machine-readable half of Stage 6; `anu-extenbook` is Stage 6b, the human-readable half. Upstream is Stage 5 (Replication), which writes the Chopped CSVs this skill validates; downstream are Stage 7 (Visualization) and the Stage 8 distribution channels.
 
-> **Legacy numbering note.** The Anu Framework Context block near the end of this file predates the framework-wide stage renumbering and still reads "Pipeline Stage: 5 (OUTPUT — validation)" with the old upstream/downstream labels. The canonical stage number is the one above.
+---
+
+## Format Selection
+
+A project picks **one** layout for all of its Chopped CSVs and declares it once at the top of `series_registry.json`:
+
+```json
+{
+  "chopped_format": "wide",
+  "...": "..."
+}
+```
+
+Valid values are `"wide"` and `"long"`. **Default if absent: `"wide"`.** The framework's project-mode checker is format-aware: it reads `chopped_format` and applies the matching validation logic, so a long-form project is not scored against wide-form rules.
+
+### Wide-form (canonical default)
+
+The original 3-row structure:
+
+- **Row 1** — series-level metadata (source, units, period, methodology note per subseries column)
+- **Row 2** — column IDs (`Year, S###-A, S###-B, S###-EXT, S###-COMBINED, ...`)
+- **Row 3+** — data rows, one per year
+
+Best when subseries cardinality is fixed across years (many years × few subseries). Efficient storage, and directly plottable as a time series.
+
+### Long-form (alternative)
+
+A normalized "tall" layout:
+
+- **Row 1** — column headers `year, value, subseries_id, source_id, units`
+- **Row 2+** — one row per (year, subseries) pair
+
+Best when subseries cardinality varies across years — cross-sectional or variable-cardinality data. More flexible; downstream visualization loaders pivot it to wide for plotting as needed.
+
+**Neither form is strictly better.** Pick the one that fits the data's shape, declare it, and stay consistent within a project.
 
 ---
 
@@ -84,7 +118,7 @@ Row 1 is **auto-generated from `series_registry.json`** by the Chopped writer. F
 | Row 1 exists | V1 | First row contains metadata strings |
 | Row 2 exists | V2 | Second row contains column IDs |
 | Year column | V3 | First column is "Year" (Row 2) or empty (Row 1) |
-| ID format | V4 | All column IDs match `S\d{3}(-[A-Z]|-EXT|-F|-COMBINED)?` |
+| ID format | V4 | All column IDs match the registry's declared `prefix_scheme` pattern `^(<prefixes>)\d{3,4}(-[A-Z]\|-EXT\|-F\|-COMBINED)?$` — prefix-agnostic, so a project using a prefix other than `S` is validated against its own scheme rather than a hardcoded one |
 | Numeric data | V5 | All data cells (Row 3+) are numeric or empty |
 | No duplicate IDs | V6 | No duplicate column IDs in Row 2 |
 | Metadata count | V7 | Row 1 has same number of columns as Row 2 |
@@ -92,12 +126,26 @@ Row 1 is **auto-generated from `series_registry.json`** by the Chopped writer. F
 | Final series | V9 | At least one column has base series ID (S###) without suffix (warning for wide_table format) |
 | Subsource metadata | V10 | Every column ID in this Chopped CSV has a matching entry in the project's `SUBSOURCE_METADATA.json` |
 | Extension columns | V11 | Every extended series must have both `-EXT` (raw) and `-F` (re-indexed) columns in the chopped CSV |
+| CS column naming | V12 | CS columns must match the `CS\d{3}-(N\d?\|D\d?)` pattern |
+| CS metadata | V13 | Each CS column must have a subsource metadata entry with `is_component: true` |
+
+### Long-form validation
+
+Rules V1–V13 above describe the **wide-form** 3-row layout. A project that declares `chopped_format: "long"` is validated differently:
+
+- Row 1 is the header `year,value,subseries_id,source_id,units`
+- The distinct `subseries_id` values must match the registry's declared subseries for that series
+- The wide-form-only rules **V2, V3, V4, V6 and V7 do not apply** — they describe a header geometry long-form does not have
+
+The project-mode checker applies the long-form check automatically when `chopped_format: "long"` is declared, or when Row 1 column 0 is `year`.
 
 ---
 
 ## Subsource Metadata Generation
 
 Every project that produces Chopped CSVs **MUST** also generate a `SUBSOURCE_METADATA.json` file that provides per-column metadata for downstream visualization. This file is **programmatically generated from `series_registry.json`** — never hand-written.
+
+> **Name note.** Parts of the framework refer to this artifact as `SUBSERIES_METADATA.json`. The two names denote the same file with the same schema; `SUBSOURCE_METADATA.json` is the name used throughout this standard. A project should pick one name and use it consistently, because the V10/V13 cross-checks resolve it by name.
 
 ### Purpose
 
@@ -257,13 +305,24 @@ python validate_chopped.py --catalog path/to/ANU_CHOPPED_CATALOG.json
 
 ## Integration with Anu Framework
 
-| Skill | Relationship |
-|-------|-------------|
-| **Anu Ingestion** | Chopped CSVs are validated during import; IDs use v2.0 notation |
-| **Anu Replicator** | P## scripts write Chopped CSVs to `data/final-data/chopped/` |
-| **Anu Extenbook** | Extenbook Data sheet mirrors Chopped structure with Excel formatting |
-| **Anu Visualize** | R Shiny app loads Chopped CSVs for visualization; `SUBSOURCE_METADATA.json` (project-specific naming and generator) provides per-column metadata |
-| **Anu Review** | D7 Chopped Validation dimension scores format compliance |
+| Skill | Relationship | Artifact flow |
+|-------|-------------|---------------|
+| **Anu Ingestion** (Stage 3) | Upstream — Chopped CSVs are validated during import; IDs use v2.0 notation | `series_registry.json` → the Chopped writer reads metadata and column IDs |
+| **Anu Replicator** (Stage 5) | Upstream — P## scripts write Chopped CSVs to `data/final-data/chopped/` | processed data → `chopped_writer.py` → Chopped CSV |
+| **Anu Extenbook** (Stage 6b) | Peer — the Extenbook Data sheet mirrors Chopped structure with Excel formatting | Chopped column layout → Extenbook Data sheet |
+| **Anu Visualize** (Stage 7) | Downstream — the visualization app loads Chopped CSVs; `SUBSOURCE_METADATA.json` provides per-column metadata | Chopped CSV + subsource metadata → visualization data pipeline |
+| **Anu Review** | Scorer — the D7 Chopped Validation dimension scores format compliance | validation results → review score |
+| **Anu Build** | Orchestrator — Chopped is Stage 6a | stage gate checked; `PIPELINE_STATE.json` updated |
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade file | Trigger | Content written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every validate or generate action | `{action, target, timestamp, status, rules_passed, rules_failed}` |
+| `NARRATIVE.md` | Every validate-all or catalog action | Human-readable summary of validation results and any failing rules |
+| `ANU_LEDGER.json` | Catalog regeneration or batch validation | Patch: `chopped_coverage` updated with per-series validation status |
 
 ---
 
@@ -312,7 +371,9 @@ A Chopped CSV is acceptable when `scripts/validate_chopped.py` exits 0 — that 
 | Blocking | V11 | Every extended series carries **both** `-EXT` (raw) and `-F` (re-indexed) columns |
 | Warning only | V8, V9 | Filename convention; presence of a bare `S###` final-series column (warning for `wide_table` format) |
 
-Two further conditions sit outside the rule list, in the Documentation Contract: the catalog is regenerated after new Chopped CSVs are written, and `SUBSOURCE_METADATA.json` is regenerated after any registry or chopped change — a stale metadata file is what produces unlabeled traces downstream.
+Three further conditions sit outside the rule list: the Year column must contain integers, not floats (`2013`, never `2013.0`); the catalog is regenerated after new Chopped CSVs are written; and `SUBSOURCE_METADATA.json` is regenerated after any registry or chopped change — a stale metadata file is what produces unlabeled traces downstream. The last two are also stated in the Documentation Contract.
+
+A long-form project is judged against the long-form rule set instead: the header row is `year,value,subseries_id,source_id,units`, the distinct `subseries_id` values match the registry, and V2/V3/V4/V6/V7 are not applicable.
 
 ---
 
@@ -328,26 +389,39 @@ Two further conditions sit outside the rule list, in the Documentation Contract:
 | Duplicate column IDs in Row 2 | Ambiguous joins downstream; V6 fails | One ID per column |
 | Writing Chopped CSVs that bypass the registry | The registry is the single source of truth for every output format | Add the series to the registry first |
 | Leaving the catalog stale after adding files | Consumers discover files through the catalog | Run `/anu-chopped catalog`, then regenerate the Ledger |
+| Writing float years (`2013.0`) or comma-formatted years (`2,013`) | Spreadsheets and visualization apps stop reading them as years, and comparison against the source CSV breaks | Write integers |
+| Using v1.0 column-ID notation (no dashes) in new files | Breaks downstream parsing, which expects v2.0 dash notation | Use `S###-A` form; run `/anu-chopped migrate-ids` on legacy files |
+| Mixing wide-form and long-form files in one project | Consumers resolve the layout once, from `chopped_format`; a mixed project silently mis-parses half its files | Declare one `chopped_format` and hold to it |
+| Hardcoding an `S` prefix into a validator | V4 is prefix-agnostic and reads the registry's declared scheme | Validate against `prefix_scheme`, not a literal |
+
+---
+
+## Data Repository Integration
+
+When a Chopped column sources from a shared data-repository checkout rather than a project-local file, record the repository's source identifier in that column's subsource metadata entry (alongside `source_name` and `source_text`). Downstream visualization renders it as the source attribution and can link back to the repository's authoritative inventory for that source.
+
+This is metadata only — the Chopped CSV itself stays a plain data file with no repository coupling, so a consumer who has no access to the repository can still read every value. A project with no shared repository simply leaves the identifier absent; the field is additive, never required.
 
 ---
 
 ## Anu Framework Context
 
-- **Pipeline Stage**: 5 (OUTPUT — validation)
-- **Upstream**: Stage 4 Replication (produces Chopped CSVs)
-- **Downstream**: Stage 5b Viz Export, Stage 6 Review
+- **Pipeline Stage**: 6a (OUTPUT — validation)
+- **Upstream**: Stage 5 Replication (produces Chopped CSVs)
+- **Downstream**: Stage 7 Visualization, Review
 - **Adequacy Relevance**: L2 (Series Definition) — validates that chopped column IDs match registry subseries
-- **Key Handoff**: Validated Chopped CSVs feed into Shiny data pipeline and Extenbook generation
+- **Key Handoff**: Validated Chopped CSVs feed the visualization data pipeline and Extenbook generation
 
 ## Version History
 
-- **v1.0** (March 2026) - Initial release
-- **v1.1** (March 2026) - Version bump for Anu Framework v6.0
-- **v1.2** (March 2026) - Added Subsource Metadata Generation standard (V10), SUBSOURCE_METADATA.json specification, construction_text derivation
-- **v1.3** (March 2026) - Added S###-F re-indexed extension column convention, V11 extension column validation rule, dual extension column requirement (-EXT + -F), subsource metadata generation standard, re-indexing formula documentation
-- **v1.4** (March 2026) - Generalized: replaced project-specific subsource metadata naming with a generic pattern; clarified SUBSOURCE_METADATA.json as the standard name with project-specific variants
-- **v1.5** (March 2026) - Added Concurrent Series (CS) column convention for ratio/rate series component data (CS{NNN}-N, CS{NNN}-D), V12/V13 validation rules
-- **v2.0** (April 2026) - Version bump for Anu Framework v6.0 compatibility (format unchanged)
+- **v1.0** (March 2026) — Initial release
+- **v1.1** (March 2026) — Version bump for Anu Framework v6.0
+- **v1.2** (March 2026) — Added Subsource Metadata Generation standard (V10), the subsource-metadata specification, construction_text derivation
+- **v1.3** (March 2026) — Added S###-F re-indexed extension column convention, V11 extension column validation rule, dual extension column requirement (-EXT + -F), re-indexing formula documentation
+- **v1.4** (March 2026) — Generalized: replaced project-specific subsource metadata naming with a generic pattern; clarified the standard name and its project-specific variants
+- **v1.5** (March 2026) — Added Concurrent Series (CS) column convention for ratio/rate series component data (CS{NNN}-N, CS{NNN}-D), V12/V13 validation rules
+- **v2.0** (April 2026) — Version bump for Anu Framework v6.0 compatibility (format unchanged)
+- **v3.0** (2026-09-05) — Rewritten to the framework common template. **Two layouts are now valid**: a project declares `chopped_format` (`"wide"` default, or `"long"`) at the top of `series_registry.json`, and the project-mode checker applies the matching rule set — the new Long-form validation subsection states which wide-form rules (V2/V3/V4/V6/V7) do not apply. V4 is now **prefix-agnostic**, validating against the registry's declared `prefix_scheme` rather than a hardcoded `S`. V12/V13 folded into the main rule table. Added Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), a Data Repository Integration section, stage labels and artifact flows in the integration table, four further anti-patterns, and a note that `SUBSERIES_METADATA.json` is an alternative name for the same artifact. Stage references renumbered to 6a. All substantive content preserved.
 
 ---
 
@@ -361,11 +435,11 @@ Two further conditions sit outside the rule list, in the Documentation Contract:
 
 ---
 
-## Canonical references
+## Canonical References
 
 - [`ANU_FRAMEWORK_GLOSSARY.md`](../../docs/ANU_FRAMEWORK_GLOSSARY.md) — shared vocabulary for all framework terms.
 - [`SERIES_REGISTRY_SCHEMA.md`](../../docs/SERIES_REGISTRY_SCHEMA.md) — the formal `series_registry.json` schema.
 
 ---
 
-*Part of the Anu Framework v12.2 — Machine-Readable Data Format*
+*Part of the Anu Framework v12.3 — Machine-Readable Data Format*

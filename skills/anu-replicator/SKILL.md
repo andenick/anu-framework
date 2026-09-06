@@ -1,18 +1,32 @@
 ---
 name: anu-replicator
-version: "3.1"
-description: Self-contained, versioned replication package with four-phase architecture (Loading L## + Processing P## + Validation V## + Manual Adjustment M##). v3.1 prescribes a `lib/` shared-helpers layout (`lib/data/`, `lib/transforms/`, `lib/validation/`, `lib/io/`) so cross-series patterns (BookColumnLoader, BenchmarkValidator, cached-API readers, IO matrix utilities) live in one canonical place rather than being re-implemented per series. A single orchestrator script reproduces all data series without agent intervention; includes hash audit trail and exploration scripts.
-when-to-use: User needs to build or run a self-contained replication package, create reproducible data pipelines, bundle data construction code, or organize shared helpers across L##/P##/V## scripts.
-search-hints: replicator reproduce package loading processing script bundle reproducible lib helpers shared utilities loader validator cache
-argument-hint: [action] [target]
-allowed-tools: Read, Write, Grep, Glob, LS, Shell
+version: "4.2"
+description: "Self-contained, versioned replication package with four-phase architecture (Loading L## + Processing P## + Validation V## + Manual Adjustment M##). Prescribes a `lib/` shared-helpers layout (`lib/data/`, `lib/transforms/`, `lib/validation/`, `lib/io/`) so cross-series patterns (book-column loaders, benchmark validators, cached-API readers, IO matrix utilities) live in one canonical place rather than being re-implemented per series, the compact canonical script naming, the independent-validation-anchor design, and the mutation-testing harness that proves validators still bite. A single orchestrator script reproduces all data series without agent intervention; includes hash audit trail and exploration scripts. Stage 5 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+when-to-use: "User needs to build or run a self-contained replication package, create reproducible data pipelines, bundle data construction code, or organize shared helpers across L##/P##/V## scripts."
+search-hints: "replicator reproduce package loading processing script bundle reproducible lib helpers shared utilities loader validator cache anchors mutation"
+argument-hint: "[action] [target]"
+allowed-tools: Read, Write, Grep, Glob, Bash
 requires: anu-ingestion, anu-research, anu-extension
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Replicator Standard v3.1
+# Anu Replicator v4.2
 
 A **versioned, self-contained replication package** with a four-phase architecture (Loading, Processing, Validation, Manual Adjustment). No agent is needed to run the replicator — a researcher clones the package, sets API keys, runs `python replicate.py`, and gets complete, validated output with a full SHA-256 hash audit trail.
+
+---
+
+## Canonical Script Naming
+
+Loader / processor / validator filenames use the **compact form**:
+
+- **L01 loaders**: `L01_<sid>.py` (e.g. `L01_S001.py`)
+- **P02 processors**: `P02_<sid>.py` (e.g. `P02_S001.py`)
+- **V03 validators**: `V03_<sid>.py` (e.g. `V03_S001.py`)
+
+The phase prefix carries the role; the filename stays compact. **No `_load`, `_construct`, `_validate` suffixes** — those forms are non-canonical and `anu-doctor` P02 enforces the compact regex.
+
+If you encounter legacy code with suffixed filenames (`L01_S001_load.py`, `P02_S001_construct.py`, `V03_S001_validate.py`), rename them and update every import and cross-reference. A project carrying suffixed names has a per-project migration backlog, not a licence to keep writing them.
 
 ---
 
@@ -60,7 +74,7 @@ Series/Table: [Identifier]
 Public URL: [Direct link]
 API: [Name] (free key: [registration URL])
 Fallback: [Manual download instructions]
-Original Data: https://www.anwarshaikhecon.org/
+Original Data: [Original author's public data page URL]
 """
 ```
 
@@ -81,7 +95,7 @@ The exclusion list above is the standard in full. (Earlier revisions pointed at 
 
 ---
 
-## Two-Phase Architecture
+## Four-Phase Architecture
 
 ### Phase 1: Loading (L## scripts)
 
@@ -95,8 +109,8 @@ Scripts in `scripts/loading/`:
 | Script | Description |
 |--------|-------------|
 | `L00_load_all_data.py` | Orchestrator: discovers and runs all L## scripts in order |
-| `L01_load_[name].py` | Loads a specific series (e.g., `L01_load_industrial_production.py` for S001) |
-| `L02_load_[name].py` | Next series... |
+| `L01_<sid>.py` | Loads a specific series — compact canonical form (e.g. `L01_S001.py`) |
+| `L02_<sid>.py` | Next series... |
 | ... | One L## per series |
 
 Each L## script:
@@ -136,7 +150,7 @@ Scripts in `scripts/processing/`:
 | Script | Description |
 |--------|-------------|
 | `P00_process_all_data.py` | Orchestrator: discovers and runs all P## scripts in order |
-| `P01_process_[name].py` | Processes a specific series |
+| `P02_<sid>.py` | Processes a specific series — compact canonical form (e.g. `P02_S001.py`) |
 | ... | One P## per series |
 
 Each P## script:
@@ -185,6 +199,46 @@ Scripts in `scripts/validation/`:
 | `V08_hash_integrity.py` | SHA-256 hash verification of all input and output files |
 
 Each V## script returns a `ValidationResult(script_id, status, checks_passed, checks_failed, details)`. `V00` aggregates results into `VALIDATION_REPORT.json`.
+
+#### Independent Validation Anchors (recommended V04-generation design)
+
+A V## that re-reads the same source the L## loader read and asserts `MAE ≈ 0` is a **round trip** — it proves the reshape plumbing, and is structurally blind to wrong-source and corrupt-source defects. For any project shipping published series, add an **independent-anchor** layer alongside the round-trip checks: assert **published** values (printed table or figure cells, reported statistics) the round trip cannot reach, plus a splice-continuity guard and grounded level-plausibility rules.
+
+Implement it **once** in `lib/validation/` — an underscore-prefixed anchor lib the orchestrator does not auto-discover — driven by `validation.independent_anchors[]` and `validation.plausibility_rules[]` registry blocks, with a standalone suite runner that writes `ANCHOR_SUITE_REPORT.json`.
+
+The three check types:
+
+| Check | Asserts | Blind spot it closes |
+|---|---|---|
+| Independent anchor | A shipped value equals a **published** value the loader never read | Wrong source, corrupt source, silently substituted series |
+| Splice continuity | The transition at a splice point stays within `max(3σ, 5%)` | Scale and unit breaks introduced by the extension |
+| Level plausibility | Values sit inside a grounded, documented range for the concept | Magnitude errors (thousands vs millions, decimal vs percent) |
+
+**Prove the checks by expected-red**: confirm each fires on a known defect *before* the defect is fixed. A check that has never gone red is an untested check.
+
+#### Mutation harness (v4.2)
+
+A validator that no longer bites is worse than none, and anchors decay silently as extension data shifts values on and off a tolerance boundary. The standard therefore prescribes a **project-root-parameterized, registry-driven mutation-testing harness** (`mutation_check.py`) so each project does not invent its own.
+
+It injects three orthogonal corruptions into each series' *processed* output and asserts the **union** of Layer A (round-trip `V03_<sid>.run()`) and Layer B (the independent-anchor suite) catches each one:
+
+| Mutation | Corruption | Probes |
+|---|---|---|
+| `scale_+1pct` | every `value` × 1.01 | uniform level bias (tolerance-boundary decay) |
+| `shift_year_+1` | every `year` + 1 | temporal misalignment |
+| `swap_2_mid` | swap two mid-region rows differing by >1% | internal value corruption |
+
+A mutation is **CAUGHT** if either layer fires, **BLIND** if both stay green (nonzero exit), and **EXEMPT** only when the blindness is a documented structural exemption recorded in `mutation_exemptions.json` and cited per finding — for example a functional-curve series whose `year` is a point index, or a cross-sectional series whose `year` is a constant stamp. The harness first confirms the **unmutated baseline PASSES**; if it does not, the series is `NOT-RUNNABLE` and must never be certified, because its validators already fire on pristine data.
+
+**Canonical safety**: build a throwaway project mirror under `tempfile` and redirect data reads/writes into it via the project-root environment variable, while validator *code* is imported from the canonical tree — the harness must never mutate real data. Projects with no anchor lib degrade gracefully to Layer-A-only.
+
+```bash
+python mutation_check.py --project-root <ROOT> --anchored           # all anchored series (release gate)
+python mutation_check.py --project-root <ROOT> --series S214 S801    # scoped to touched series
+python mutation_check.py --project-root <ROOT> --sample 20 --seed 7  # stratified sample
+```
+
+**Run it after any change to a loader, processor, validator or anchor lib, and in every release gate** — `--anchored` must be green (all CAUGHT or documented EXEMPT). The harness itself is project-provided, like the L##/P##/V## scripts; this SKILL.md specifies the contract it must satisfy.
 
 ### Phase 4: Manual Adjustment (M## scripts)
 
@@ -350,10 +404,10 @@ ANU_REPLICATOR_v2.0.0/
 |   +-- paths.py                        # Dynamic path resolution (pathlib)
 |   +-- config_loader.py               # Load and validate series_registry.json
 |   +-- registry_reader.py             # Query helper functions
-|   +-- fetchers/                       # API fetcher modules
-|   +-- transforms/                     # reindex, splice, aggregate, validate, filters
-|   +-- formats/                        # chopped_writer, extenbook_writer, shiny_writer, figure_writer
-|   +-- reporting/                      # console_reporter, report_generator
+|   +-- data/                           # cached-API readers, data-repository checkout loader, fetchers
+|   +-- transforms/                     # reindex, splice, aggregate, filters
+|   +-- validation/                     # benchmark validators, independent-anchor lib, dimensional checks
+|   +-- io/                             # chopped_writer, extenbook_writer, shiny/figure writers, reporting
 +--
 +-- validation/
 |   +-- reference_values/               # S###_reference.json per series
@@ -511,16 +565,16 @@ Every folder has a `README.md` explaining:
 | Pattern | Phase | Example |
 |---------|-------|---------|
 | `L00_load_all_data.py` | Loading orchestrator | Always L00 |
-| `L{NN}_load_{series_name}.py` | Loading script | `L01_load_industrial_production.py` |
+| `L01_<sid>.py` | Loading script (compact form) | `L01_S001.py` |
 | `P00_process_all_data.py` | Processing orchestrator | Always P00 |
-| `P{NN}_process_{series_name}.py` | Processing script | `P01_process_industrial_production.py` |
+| `P02_<sid>.py` | Processing script (compact form) | `P02_S001.py` |
 | `V00_validate_all.py` | Validation orchestrator | Always V00 |
 | `V{NN}_{check_name}.py` | Validation script | `V01_reference_values.py` |
 | `M00_apply_all_adjustments.py` | Manual adjustment orchestrator | Always M00 |
 | `M{NN}_adjust_{name}.py` | Manual adjustment script | `M01_adjust_splice_correction.py` |
 | `E{NN}_explore_{topic}.py` | Exploration script (standalone) | `E01_explore_alternative_splice.py` |
 
-Script names include the series name (not just the number) for human readability. The number determines execution order.
+The phase prefix carries the role and the number determines execution order; L01/P02/V03 per-series scripts use the compact `<prefix>_<sid>.py` form (see Canonical Script Naming above). Orchestrators, validation checks, manual adjustments and exploration scripts keep descriptive names, since they are not per-series.
 
 ---
 
@@ -565,8 +619,9 @@ see `skills/anu-scaffold/templates/`.
 | **Anu Extenbook** | P## scripts write Extenbook Excels using `extenbook_writer.py` |
 | **Anu Visualize** | Viz export writes chapter CSVs, catalog, and `SUBSOURCE_METADATA.json` to `data/final-data/shiny/`; auto-copies to the project's visualization app catalogs directory; downstream R Shiny app reads from there |
 | **Anu Figure** | Figure export writes per-figure CSVs with transforms to `data/final-data/figures/` |
+| **Anu Scaffold** | Stage 5 sub-skill — renders the L01/P02/V03 stubs these scripts grow from |
 | **Anu Review** | D8 Replicator Scripts dimension scores script existence and correctness |
-| **Anu Pipeline** | Replicator is Stage 4 of the pipeline |
+| **Anu Build** | Orchestrator — Replicator is Stage 5; the stage gate is checked before Stage 6 |
 
 ---
 
@@ -586,8 +641,23 @@ A replicator package is accepted when:
 - [ ] All paths resolve through `lib/paths.py` (`pathlib`); no absolute paths
 - [ ] Canonical registry and the `config/` mirror agree
 - [ ] For public release: README covers prerequisites, API keys with free registration links, quick start, data-sources table and license; `.gitignore` excludes `api_keys.env`, `data/raw-data/api/`, `__pycache__/`
+- [ ] Per-series L01/P02/V03 filenames use the compact canonical form (`anu-doctor` P02 passes)
+- [ ] Where the project ships published series: an independent-anchor layer exists in `lib/validation/`, its checks have each been proved by expected-red, and `ANCHOR_SUITE_REPORT.json` is green
+- [ ] The mutation harness is green under `--anchored` — every mutation CAUGHT or documented EXEMPT, no series left BLIND or NOT-RUNNABLE
 
 `anu-review` dimension D8 (Replicator Scripts) scores script existence and correctness against these.
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every phase completion (L00, P00, V00, M00) | `{phase, timestamp, status, series_count, success_count, partial_count, failed_count}` |
+| `NARRATIVE.md` | Every full or partial run | Human-readable summary of run results, per-series status, and issues encountered |
+| `ANU_LEDGER.json` | Full run completion | Patch: `replication_coverage` updated with per-series status and hash integrity |
+
+Regenerate the Ledger after any full run (`python replicate.py --ledger` or `/anu-ledger generate`); `LOAD_LOG.json` and `PROCESS_LOG.json` are written by the orchestrators themselves.
 
 ---
 
@@ -607,14 +677,27 @@ A replicator package is accepted when:
 | 10 | Commit `api_keys.env` or the raw API cache | Secret leak and repository bloat; ship `api_keys.env.example` only |
 | 11 | Edit `config/series_registry.json` instead of the canonical registry | The two copies drift and the run silently uses stale config |
 | 12 | Abort the whole run because one API key is missing | Graceful degradation is the contract: skip the affected series, mark PARTIAL, continue |
+| 13 | Name a per-series script `L01_S001_load.py` / `P02_S001_construct.py` / `V03_S001_validate.py` | Non-canonical; `anu-doctor` P02 fails on the suffixed form |
+| 14 | Ship a V## that only round-trips the source the loader read | It proves the plumbing and is blind to wrong-source and corrupt-source defects; add an independent-anchor layer |
+| 15 | Certify a series whose validators have never been proved by expected-red or run under the mutation harness | A validator that no longer bites reads exactly like a validator that passes |
+
+---
+
+## Data Repository Integration
+
+The Replicator does not check out shared data-repository sources itself — `anu-ingestion` owns that step. What it owns is the **loader contract** on top of a checkout: an L## script that consumes a data-repository source reads it through the canonical checkout loader in `lib/data/`, never from the repository's own tree, so every construction is hash-stamped against the version recorded in the DPR.
+
+- L## loaders import that helper; P## processors never bypass it.
+- Failure modes are explicit: a missing provenance file is an error, a hash mismatch is a drift error, an expired checkout is a logged warning.
+- A project-local API client that duplicates a data-repository collector is an anti-pattern — add the source to the repository instead.
 
 ---
 
 ## Anu Framework Context
 
-- **Pipeline Stage**: 4 (REPLICATION)
-- **Upstream**: Stage 2 Ingestion, Stage 3 Extension
-- **Downstream**: Stage 5 Output (Chopped, Extenbook), Stage 5b Viz Export
+- **Pipeline Stage**: 5 (REPLICATION)
+- **Upstream**: Stage 1 Research, Stage 2 Adequacy, Stage 3 Ingestion, Stage 4 Extension
+- **Downstream**: Stage 6a Output (Chopped), Stage 6b Output (Extenbook), Stage 7 Review
 - **Adequacy Relevance**: L4 (Construction Logic) — replicator implements the logic L4 validated
 - **Key Handoff**: Produces all data outputs consumed by Chopped (validation), Extenbook (generation), Shiny (visualization)
 
@@ -639,7 +722,10 @@ A replicator package is accepted when:
 - **v2.5** (March 2026) - Added Concurrent Series (CS) processing pattern: CS_COLUMN_MAP convention, level-data extraction from Tier 2 tables, integration with chopped_writer
 - **v2.6** (March 2026) - Minor refinements
 - **v3.0** (April 2026) - Four-phase architecture (L→P→V→M): added V## validation scripts (V01-V08), M## manual adjustment scripts with ADJUSTMENT_MANIFEST.json, E## exploration scripts, SHA-256 hash audit trail in PROCESS_LOG, new CLI flags (--validate-only, --skip-validation, --full, --manual-only, --skip-manual, --provenance), provenance_index.json, DECISION_LOG.md, ASSUMPTIONS.md
-- **v3.1** (May 2026) - Prescribes a `lib/` shared-helpers layout: `lib/data/` (cached-API readers like BEA NIPA, BLS, FRED schemas), `lib/transforms/` (BookColumnLoader, splicing, reindexing helpers), `lib/validation/` (BenchmarkValidator and dimensional-consistency checks), `lib/io/` (Parquet/CSV writers, hash audit). Cross-series patterns now live in one canonical place instead of being re-implemented per series. Aligns with `anu-architecture` v2.1 cache-schema documentation.
+- **v3.1** (May 2026) - Prescribes a `lib/` shared-helpers layout: `lib/data/` (cached-API readers for national-accounts, labour-statistics and central-bank schemas), `lib/transforms/` (book-column loaders, splicing, reindexing helpers), `lib/validation/` (benchmark validators and dimensional-consistency checks), `lib/io/` (Parquet/CSV writers, hash audit). Cross-series patterns now live in one canonical place instead of being re-implemented per series. Aligns with `anu-architecture` v2.1 cache-schema documentation.
+- **v4.0** (May 2026) - Rewritten to the Anu Framework v12.0 common template. Added Stage Position (Stage 5 — REPLICATION), machine-listed Inputs/Outputs tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage references to the v12.0 scheme. All substantive content preserved.
+- **v4.1** (July 2026) - Added the Independent Validation Anchors design to Phase 3: the `lib/validation/` anchor-lib pattern (independent published-value anchors + splice continuity + level plausibility, each proved by expected-red) that breaks the tautological round-trip validator. Additive.
+- **v4.2** (2026-09-05) - Documented the **Canonical Script Naming** rule (compact `L01_<sid>.py` / `P02_<sid>.py` / `V03_<sid>.py`; suffixed forms are non-canonical and fail `anu-doctor` P02) and the **mutation-testing harness** contract (`mutation_check.py`): three orthogonal corruptions — `scale_+1pct`, `shift_year_+1`, `swap_2_mid` — asserted against the union of round-trip and anchor-suite validation, with CAUGHT / BLIND / EXEMPT / NOT-RUNNABLE verdicts, documented structural exemptions, and tempfile-mirrored canonical safety. Corrected the architecture heading to Four-Phase, updated the `lib/` tree to the v3.1 layout, corrected the Pipeline Context stage numbering to Stage 5, and added Documentation Cascade Writes plus a Data Repository Integration section. `part-of` raised to Anu Framework v12.3.
 
 ---
 
@@ -650,4 +736,4 @@ A replicator package is accepted when:
 
 ---
 
-*Part of the Anu Framework v12.2 — Self-Contained Replication Package*
+*Part of the Anu Framework v12.3 — Self-Contained Replication Package*

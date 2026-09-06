@@ -1,16 +1,16 @@
 ---
 name: anu-research
-version: "2.1"
-description: Systematically mine every quote, reference, footnote, methodology description, and piece of information relevant to constructing a particular data series. v2.1 documents a **port procedure** (agent-executed) for migrating a predecessor project's research JSONs under a new ID scheme — used by the anu-rebuild runbook to salvage prior research effort instead of re-mining the KB.
-when-to-use: Agent needs to mine a Knowledge Base for quotes, methodology, footnotes, or research context before constructing a data series; OR port research JSONs from a predecessor project under a new ID scheme.
-search-hints: research mine quotes methodology footnote knowledge base series dossier port predecessor migrate
-argument-hint: [action] [series_id]
+version: "3.0"
+description: "Systematically mine every quote, reference, footnote, methodology description, and piece of information relevant to constructing a particular data series. Includes an agent-executed port procedure for migrating a predecessor project's research JSONs under a new ID scheme, instead of re-mining the Knowledge Base. Stage 1 of the Anu Framework pipeline; writes STEP_LOG, NARRATIVE, and LEDGER patches on every action."
+when-to-use: "Agent needs to mine a Knowledge Base for quotes, methodology, footnotes, or research context before constructing a data series; OR port research JSONs from a predecessor project under a new ID scheme."
+search-hints: "research mine quotes methodology footnote knowledge base series dossier port predecessor migrate"
+argument-hint: "[action] [series_id]"
 allowed-tools: Read, Write, Bash, Glob, Grep, Edit
 requires: none
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Research Standard v2.1
+# Anu Research v3.0
 
 Systematically find **every possible quote, reference, footnote, methodology description, and piece of information** relevant to constructing a particular data series. Store as structured JSON associated with each series ID. This research dossier is the foundation for all downstream outputs.
 
@@ -55,9 +55,24 @@ The research output is a **prerequisite** for Anu Ingestion and feeds programmat
 ## Prerequisites
 
 1. **Knowledge Base exists**: Knowledge Base extractions of book text, appendices, footnotes available (typically in `knowledge_base/` or a KB directory)
-2. **Series ID assigned**: The series has a canonical ID (S001, S002, etc.) per the Series ID Specification v2.0
+2. **Series ID assigned**: The series has a canonical ID (`D001`, `S001`, `XS003`, …) per the Series ID Specification v2.2 in `anu-ingestion/SKILL.md`
 3. **Chopped data available**: The Anu Chopped CSV for the series exists in the project's Chopped directory
 4. **Adequacy Check passed** (recommended): `CH{N}_ADEQUACY_REPORT.json` exists for the chapter with `overall_adequacy` >= ADEQUATE. If absent, warn but proceed — adequacy can be assessed retroactively
+
+---
+
+## Inputs
+
+| Artifact | Path / Pattern | Required |
+|----------|---------------|----------|
+| KB chapter files | `knowledge_base/ch##_topic.md` | Yes |
+| KB appendix files | `knowledge_base/ch##_appendices.md` | Yes |
+| KB methodology summary | `knowledge_base/appendix_methodology_summary.json` | Yes |
+| Series ID assignment | `Technical/series_registry.json` or the Chopped CSV README | Yes |
+| Chopped CSV for the series | Project Chopped directory | Yes |
+| Adequacy report | `Technical/docs/chapters/CH{N}_ADEQUACY_REPORT.json` | Recommended |
+| Crosswalk CSV (port only) | `MIGRATION/crosswalk.csv` | Port procedure only |
+| Predecessor research JSONs (port only) | `Inputs/Salvaged/<predecessor>/research/*.json` | Port procedure only |
 
 ---
 
@@ -199,7 +214,7 @@ The v2.0 schema adds `entry_id`, `subseries_affected`, `confidence`, `source_ref
   "adequacy_refs": {
     "L1_kb_pages": ["page_120_methodology.md", "page_310_table_E2.csv"],
     "L3_data_sources": ["BEA NIPA Table 6.2D", "BEA LTEG Table A-15"],
-    "L5_validation": ["Mohun_2013_exploitation_rates.csv"]
+    "L5_validation": ["external_2013_exploitation_rates.csv"]
   }
 }
 ```
@@ -221,7 +236,7 @@ When creating research files for many series in a chapter simultaneously, a stre
     {
       "entry_type": "methodology_description",
       "content": "Average rate of profit for 30 competitive US industries...",
-      "source_ref": "Appendix 7.1, section III (Shaikh 2008)"
+      "source_ref": "Appendix 7.1, section III (Author 2008)"
     },
     {
       "entry_type": "source_citation",
@@ -231,8 +246,8 @@ When creating research files for many series in a chapter simultaneously, a stre
   ],
   "citations": [
     {
-      "id": "Shaikh_2008",
-      "full": "Shaikh, Anwar. 2008. 'Competition and Industrial Rates of Return.'"
+      "id": "Author_2008",
+      "full": "Author, A. 2008. 'Competition and Industrial Rates of Return.'"
     }
   ],
   "methodology_summary": "S034 computes the cross-sectional average ROP...",
@@ -302,7 +317,9 @@ The `S###_research.json` is consumed by every downstream output:
 
 ---
 
-## Quality Checklist
+## Acceptance Gates
+
+### Per-Series Quality Gates
 
 For each `S###_research.json`:
 
@@ -320,19 +337,35 @@ For full-format entries (preferred when time permits):
 - [ ] `confidence` is set correctly for every entry (prefer `exact_quote`)
 - [ ] `subseries_affected` is populated for each entry
 
+Port runs carry an additional set of gates — see § Port procedure → Port Completion Gates.
+
+---
+
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| `STEP_LOG.jsonl` | Every action (mine, mine-chapter, validate, port) | `{action, series_id, timestamp, status, entry_count}` |
+| `NARRATIVE.md` | Every action | Human-readable summary of what was mined or ported, and the key findings behind it |
+| `ANU_LEDGER.json` | Stage 1 completion for a series or cohort | Patch: `research_coverage` updated for the processed series |
+| `MIGRATION/PORTING_LOG.md` | Every port decision, including drops and deferrals | One row per predecessor research file: `new_id, old_id, mode, reason` |
+
+The research JSON itself remains the deliverable; the cascade files record that it was produced and why.
+
 ---
 
 ## Integration with Anu Framework
 
-| Skill | Relationship |
-|-------|-------------|
-| **Anu Ingestion** | Research is a prerequisite; decomposition documents reference research entries |
-| **Anu Extension** | EPRs reference research entries for methodology comparison |
-| **Anu Replicator** | P## scripts load research.json; console reporter prints methodology summary |
-| **Anu Extenbook** | Research sheet auto-generated from research.json |
-| **Anu Visualize** | Research Notes panel reads research.json |
-| **Anu Review** | D3 Research Coverage dimension scores research completeness |
-| **Anu Pipeline** | Research stage runs before Ingestion stage |
+| Skill | Relationship | Artifact Flow |
+|-------|-------------|---------------|
+| **Anu Adequacy** (Stage 2) | Downstream — adequacy validates research sufficiency | `S###_research.json` → adequacy assessment |
+| **Anu Ingestion** (Stage 3) | Downstream — research is a prerequisite for decomposition | `S###_research.json` → decomposition documents, DPRs |
+| **Anu Extension** (Stage 4) | Downstream — EPRs reference research entries for methodology comparison | `S###_research.json` → EPR methodology comparison |
+| **Anu Replicator** | Consumer — P## scripts load research.json for context | `S###_research.json` → console reporter prints methodology summary |
+| **Anu Extenbook** | Consumer — Research sheet auto-generated | `S###_research.json` → Research sheet rows |
+| **Anu Visualize** | Consumer — Research Notes panel reads entries | `S###_research.json` → filterable research table |
+| **Anu Review** | Scorer — D3 Research Coverage dimension | `S###_research.json` → completeness score |
+| **Anu Build** | Orchestrator — Research is Stage 1 | Stage gate checked before Stage 2 |
 
 ---
 
@@ -345,16 +378,32 @@ Template file: `templates/RESEARCH_TEMPLATE.json`
 ## Anu Framework Context
 
 - **Pipeline Stage**: 1 (RESEARCH)
-- **Upstream**: Stage 0 Adequacy (gated — requires ADEQUATE rating)
-- **Downstream**: Stage 2 Ingestion, Stage 3 Extension, Anu Extenbook
-- **Adequacy Relevance**: Research traces findings back to adequacy-verified KB sources via `adequacy_refs` field
-- **Key Handoff**: S###_research.json consumed by Ingestion (decompositions, DPRs), Extension (EPRs), Extenbook (Research sheet)
+- **Upstream**: a Knowledge Base exists (PDF extractions, data imports). A prior chapter adequacy report is recommended, not required — adequacy is Stage 2 and can be assessed retroactively.
+- **Downstream**: Stage 2 Adequacy, Stage 3 Ingestion, Stage 4 Extension, Anu Extenbook
+- **Adequacy Relevance**: Research traces findings back to adequacy-verified KB sources via the `adequacy_refs` field
+- **Key Handoff**: `S###_research.json` consumed by Adequacy (assessment), Ingestion (decompositions, DPRs), Extension (EPRs), Extenbook (Research sheet)
+
+---
+
+## Data Repository Integration
+
+When a series' source is held in a shared data repository rather than in the Knowledge Base, cite it by the repository's **canonical source ID**, not by a local path or an ad-hoc name, so that `anu-adequacy` scoring and `anu-ingestion` loader generation stay deterministic. Record the citation on the research entry:
+
+```json
+{
+  "source_type": "data_repository",
+  "data_source_id": "<canonical source id>",
+  "data_repo_version_at_research_time": "<version>"
+}
+```
+
+The research stage only *cites* the repository — it never checks a source out and never copies data. Checkout, provenance verification and hash recording happen at Stage 3 (`anu-ingestion`), and the DPR carries the resulting `data_source_id`, `data_repo_version` and provenance hash.
 
 ---
 
 ## Port procedure (agent-executed, no script)
 
-When the agent is rebuilding a predecessor project (`anu-rebuild` Wave W.1), the predecessor's per-series research JSONs are often worth salvaging. The framework provides no automated porter — the agent decides per-file what to do.
+When the agent is rebuilding a predecessor project (`anu-build` with `mode=rebuild`, Wave W.1), the predecessor's per-series research JSONs are often worth salvaging. The framework provides no automated porter — the agent decides per-file what to do.
 
 ### Inputs
 
@@ -386,7 +435,7 @@ For each predecessor research JSON in the cohort's scope:
 
 4. **For re-mine**: follow the normal mining procedure. Don't reference the predecessor file.
 
-5. **Log every decision** in `MIGRATION/PORTING_LOG.md` (template: `anu-rebuild/templates/PORTING_LOG_TEMPLATE.md`). One row per series:
+5. **Log every decision** in `MIGRATION/PORTING_LOG.md`. One row per series:
    ```
    | new_id | old_id | mode | reason |
    |--------|--------|------|--------|
@@ -396,7 +445,7 @@ For each predecessor research JSON in the cohort's scope:
    | (drop) | T099   | dropped  | predecessor series not carried into rebuild |
    ```
 
-### Acceptance
+### Port Completion Gates
 
 - Every confirmed crosswalk row results in either a research JSON at the new SID, or a logged `dropped`/`deferred` decision
 - Ported research JSONs have `ported_from`, `ported_at`, `port_mode` metadata
@@ -439,7 +488,8 @@ For each predecessor research JSON in the cohort's scope:
 - **v1.2** (March 2026) - Generalized: replaced project-specific methodology text with generic terms; labeled the reference-implementation examples
 - **v1.3** (March 2026) - Added adequacy_refs field for traceability to adequacy-verified sources
 - **v2.0** (April 2026) - research.json v2.0 schema: added entry_id, subseries_affected, confidence as required fields in full format; added source_refs (links to SourceReference system in series_registry.json) and kb_reference fields; v2.0 entry fields table
-- **v2.1** (May 2026) - Documented the **port procedure** (agent-executed, not a script): given a predecessor project's research JSONs and a crosswalk CSV, the agent copies each predecessor research JSON to its new SID, find-and-replaces old SID references inside, adds `ported_from` + `ported_at` metadata, and logs the decision in `MIGRATION/PORTING_LOG.md`. No script automates this — the agent decides per-file whether the port is verbatim, requires rewriting, or should be re-mined fresh. Used by `anu-rebuild` Wave W.1 to salvage prior research effort.
+- **v2.1** (May 2026) - Documented the **port procedure** (agent-executed, not a script): given a predecessor project's research JSONs and a crosswalk CSV, the agent copies each predecessor research JSON to its new SID, find-and-replaces old SID references inside, adds `ported_from` + `ported_at` metadata, and logs the decision in `MIGRATION/PORTING_LOG.md`. No script automates this — the agent decides per-file whether the port is verbatim, requires rewriting, or should be re-mined fresh. Used by the rebuild runbook's Wave W.1 to salvage prior research effort.
+- **v3.0** (2026-09-05) - Aligned to the Anu Framework v12.3 common template. Added a machine-listed Inputs table (KB chapter/appendix/methodology files, registry, chopped CSV, adequacy report, and the port-only crosswalk + predecessor dossiers); promoted the quality checklist to **Acceptance Gates** with per-series and port-completion tiers; added **Documentation Cascade Writes** (STEP_LOG + NARRATIVE + LEDGER + PORTING_LOG) and a **Data Repository Integration** section (cite repository sources by canonical ID at research time; checkout and provenance hashing belong to Stage 3). Corrected the pipeline context — adequacy is Stage 2 and therefore *downstream* of research, not a Stage 0 gate — and the integration table alongside it. Rebuild references now point at `anu-build` with `mode=rebuild`; series IDs cite Series ID Spec v2.2.
 
 ---
 
@@ -449,4 +499,4 @@ For each predecessor research JSON in the cohort's scope:
 
 ---
 
-*Part of the Anu Framework v12.2 — Comprehensive Data Construction Framework*
+*Part of the Anu Framework v12.3 — Comprehensive Data Construction Framework*

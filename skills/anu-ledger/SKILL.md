@@ -1,16 +1,16 @@
 ---
 name: anu-ledger
-version: "2.2"
+version: "3.0"
 description: Auto-generated project manifest that inventories every artifact in an Anu Framework project. Agents read it on entry; the pipeline regenerates it after every stage. Use when orienting to a project, auditing documentation completeness, or before handoff.
 when-to-use: User wants to check project health, generate artifact inventory, audit documentation completeness, or orient to an Anu project
 search-hints: ledger manifest inventory artifacts health documentation audit orient project
-argument-hint: [action] [chapter]
-allowed-tools: Read, Write, Grep, Glob, LS, Shell
+argument-hint: "[action] [chapter]"
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 requires: anu-ingestion
-part-of: Anu Framework v12.2
+part-of: Anu Framework v12.3
 ---
 
-# Anu Ledger Standard v2.2
+# Anu Ledger v3.0
 
 A living, auto-generated project manifest that tells agents exactly what exists, what is missing, and what needs attention. The Ledger is *not* prose documentation — it is a structured JSON file produced by a generator script that scans the project filesystem.
 
@@ -74,9 +74,50 @@ The Ledger JSON is the skill's only artifact. `/anu-ledger status`, `gaps`, and 
 
 ## Schema
 
-The Ledger JSON has a fixed schema. All counts, series IDs, chapter numbers, and paths are project-specific — the schema defines the *structure*, not the values.
+`ANU_LEDGER.json` declares `schema_version: "anu-ledger-v12.0"`. The v12 ledger is **per-series and artifact-major**: one entry per series ID, each carrying a boolean per artifact type, the stage reached, the registry status, and the resolved artifact paths.
 
-**Example (from the reference implementation — adapt values for your project):**
+```json
+{
+  "schema_version": "anu-ledger-v12.0",
+  "generated_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "registry_version": "<registry schema version>",
+  "series_count": 0,
+  "coverage_counts": {
+    "research": 0, "dpr": 0, "epr": 0, "loader": 0,
+    "processor": 0, "validator": 0, "chopped": 0, "extenbook": 0
+  },
+  "coverage_pct": {
+    "research": 0.0, "dpr": 0.0, "epr": 0.0, "loader": 0.0,
+    "processor": 0.0, "validator": 0.0, "chopped": 0.0, "extenbook": 0.0
+  },
+  "artifacts": {
+    "S###": {
+      "research": true, "dpr": true, "epr": false,
+      "loader": true, "processor": true, "validator": true,
+      "chopped": true, "extenbook": true,
+      "stage": 6,
+      "status_enum": "book_period_validated",
+      "last_action_at": "YYYY-MM-DDTHH:MM:SSZ",
+      "last_action_step_id": "<step_id in STEP_LOG.jsonl>",
+      "artifact_paths": {
+        "research": "Technical/research/S###_research.json",
+        "dpr": "Technical/docs/series/S###_DPR.md",
+        "loader": "code/L01_loaders/L01_S###.py",
+        "processor": "code/P02_processors/P02_S###.py",
+        "validator": "code/V03_validators/V03_S###.py",
+        "chopped": "chopped/S###.csv",
+        "extenbook": "extenbooks/Anu_Extenbook_S###.xlsx"
+      }
+    }
+  }
+}
+```
+
+`schema_version`, `generated_at`, `series_count`, `coverage_counts`, `coverage_pct`, and `artifacts` are required. Each `artifacts.<SID>` entry requires the seven booleans `research` / `dpr` / `loader` / `processor` / `validator` / `chopped` / `extenbook` (`epr` is optional — only extended series need one). `anu-doctor` P17 checks `schema_version`; P25 checks the `artifacts` inventory size against the registry series count. `status_enum` must be a value from the enforced Status Taxonomy in `anu-ingestion/SKILL.md`.
+
+### Reporting sections (project-level views)
+
+Alongside the per-series `artifacts` block, a generated Ledger carries the project-level views downstream consumers read. All counts, series IDs, chapter numbers, and paths are project-specific — the shape below defines the *structure*, not the values.
 
 ```json
 {
@@ -326,6 +367,18 @@ The Ledger is a reporting artifact: apart from `validate`'s exit code, it does n
 
 ---
 
+## Documentation Cascade Writes
+
+| Cascade File | Trigger | Content Written |
+|-------------|---------|-----------------|
+| `Technical/ANU_LEDGER.json` | After every pipeline stage advance, before every handoff | Full regeneration from the filesystem scan: `artifacts`, `coverage_counts`, `coverage_pct`, `series_inventory`, `figures_inventory`, `stale_files`, `action_items`, and — after any Stage-8 channel ships — `distribution` |
+| Mirror in `reports/` | Simultaneously with the canonical copy, during pipeline runs | Identical schema; never the source of truth |
+| Console report | On `/anu-ledger status`, `/anu-ledger gaps`, or `--report` | Health score, coverage table, top action items — a view of the JSON, not a separate artifact |
+
+The Ledger writes no `STEP_LOG.jsonl` or `NARRATIVE.md` entries of its own: it is the artifact the other skills' cascades point at.
+
+---
+
 ## Anti-Patterns
 
 | # | DO NOT | Consequence |
@@ -372,6 +425,7 @@ The Ledger is a reporting artifact: apart from `validate`'s exit code, it does n
 - **v2.0** (March 2026) - Generalized: replaced the project-specific schema example with generic placeholders; removed stale project-specific notes
 - **v2.1** (March 2026) - Minor refinements
 - **v2.2** (April 2026) - Added tracking for v6.0 artifacts: V## validation scripts, M## manual adjustment scripts, E## exploration scripts, DECISION_LOG.md, ASSUMPTIONS.md, provenance_index.json, VALIDATION_REPORT.json, ADJUSTMENT_MANIFEST.json
+- **v3.0** (2026-09-05) - Aligned to the Anu Framework v12.3 common template. Documented the canonical `anu-ledger-v12.0` schema: per-series, artifact-major `artifacts.<SID>` entries with seven required booleans plus `stage`, `status_enum`, `last_action_at`/`last_action_step_id` and resolved `artifact_paths`, alongside `coverage_counts` / `coverage_pct` (`anu-doctor` P17 checks `schema_version`; P25 checks inventory size against the registry series count; `status_enum` must come from the enforced Status Taxonomy). Added an explicit Documentation Cascade Writes section. Refreshed `allowed-tools` and `part-of`.
 
 ---
 
@@ -382,4 +436,4 @@ The Ledger is a reporting artifact: apart from `validate`'s exit code, it does n
 
 ---
 
-*Part of the Anu Framework v12.2 — Project Documentation Manifest*
+*Part of the Anu Framework v12.3 — Project Documentation Manifest*
