@@ -303,6 +303,15 @@ def test_P45_green_existing_path(tmp_path):
     assert r["ok"] is True, r
 
 
+def test_P45_missing_posix_path_outside_workspace_is_warn(tmp_path):
+    proj = _project(tmp_path, "p45_posix")
+    _write(proj / "L02_y.py",
+           'import pandas as pd\ndf = pd.read_csv("/tmp/anu-p45-nonexistent/input.csv")\n')
+    r = _run_one("P45", proj)
+    assert r["severity"] == "WARN" and not r["ok"], r
+    assert any("/tmp/anu-p45-nonexistent/input.csv (missing)" in x for x in r["items"])
+
+
 def test_P45_missing_absolute_path_is_warn(tmp_path):
     proj = _project(tmp_path, "p45_warn")
     missing = (tmp_path / "nowhere" / "projects" / "x.csv").as_posix()

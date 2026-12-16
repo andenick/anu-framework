@@ -3813,7 +3813,8 @@ _PATHISH_LITERAL_RE = re.compile(
     r"^[A-Za-z]:[\\/]|(?<![A-Za-z0-9_])(?:" +
     "|".join(re.escape(s) for s in WORKSPACE_ROOT_SEGMENTS) +
     r")[\\/]", re.IGNORECASE)
-_ABS_LITERAL_RE = re.compile(r"^[A-Za-z]:/")
+# Include single-rooted POSIX paths, but avoid probing network shares.
+_ABS_LITERAL_RE = re.compile(r"^(?:[A-Za-z]:/|/(?!/))")
 _URLISH_NAME_RE = re.compile(r"(?i).*(?:_URL|_DOC[A-Z_]*)$")
 
 
@@ -3886,7 +3887,7 @@ def check_P45_path_literals_resolve(project: Path, reg: dict, res: Result) -> No
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
                 continue
             lit = node.value
-            if len(lit) > 400 or not _PATHISH_LITERAL_RE.search(lit):
+            if len(lit) > 400 or not (_ABS_LITERAL_RE.match(lit) or _PATHISH_LITERAL_RE.search(lit)):
                 continue
             norm = lit.replace("\\", "/")
             low = norm.lower()
