@@ -10,8 +10,7 @@ Downloads and catalogs historical data vintages from:
   - BEA NIPA Archives — Bureau of Economic Analysis
   - Philadelphia Fed RTDSM — Real-Time Data Set for Macroeconomists
 
-Follows the pattern established in:
-  <project>/Technical/scripts/alfred_vintages/
+For output paths, follow the vintage directory convention in the variant manual.
 
 Usage:
   python vintage_downloader.py --series GDP CPIAUCSL --source alfred \

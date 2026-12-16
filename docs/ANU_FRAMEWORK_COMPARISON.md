@@ -70,4 +70,4 @@ Sources:
 - [FAIR Principles](https://www.go-fair.org/fair-principles/)
 - [dbt](https://docs.getdbt.com/docs/introduction)
 - [ACRE/BITSS](https://bitss.github.io/ACRE/intro.html)
-- [Whole Tale](https://labs.globus.org/projects/wholetale.html)
+- [Whole Tale](https://wholetale.org/)

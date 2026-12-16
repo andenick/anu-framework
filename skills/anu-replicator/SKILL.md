@@ -10,6 +10,18 @@ requires: anu-ingestion, anu-research, anu-extension
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Apply direct-level-only -F guard everywhere. Formula components must come from their declared component arms, never a combined-ratio fallback. Any M adjustment to validated data requires affected V/anchor checks rerun on the final exported bytes. Failed validation cannot be summarized as completed/certified. Require bundled mirror parity before replay; retain failed replay attempts and all six real controls. Replay closure does not demonstrate OS isolation.
+
 # Anu Replicator v4.2
 
 A **versioned, self-contained replication package** with a four-phase architecture (Loading, Processing, Validation, Manual Adjustment). No agent is needed to run the replicator — a researcher clones the package, sets API keys, runs `python replicate.py`, and gets complete, validated output with a full SHA-256 hash audit trail.
@@ -723,7 +735,7 @@ The Replicator does not check out shared data-repository sources itself — `anu
 - **v2.6** (March 2026) - Minor refinements
 - **v3.0** (April 2026) - Four-phase architecture (L→P→V→M): added V## validation scripts (V01-V08), M## manual adjustment scripts with ADJUSTMENT_MANIFEST.json, E## exploration scripts, SHA-256 hash audit trail in PROCESS_LOG, new CLI flags (--validate-only, --skip-validation, --full, --manual-only, --skip-manual, --provenance), provenance_index.json, DECISION_LOG.md, ASSUMPTIONS.md
 - **v3.1** (May 2026) - Prescribes a `lib/` shared-helpers layout: `lib/data/` (cached-API readers for national-accounts, labour-statistics and central-bank schemas), `lib/transforms/` (book-column loaders, splicing, reindexing helpers), `lib/validation/` (benchmark validators and dimensional-consistency checks), `lib/io/` (Parquet/CSV writers, hash audit). Cross-series patterns now live in one canonical place instead of being re-implemented per series. Aligns with `anu-architecture` v2.1 cache-schema documentation.
-- **v4.0** (May 2026) - Rewritten to the Anu Framework v12.0 common template. Added Stage Position (Stage 5 — REPLICATION), machine-listed Inputs/Outputs tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage references to the v12.0 scheme. All substantive content preserved.
+- **v4.0** (May 2026) - Rewritten to the Anu Framework v12.0 common template. Added Stage Position (Stage 5 — REPLICATION), machine-listed input and output tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage references to the v12.0 scheme. All substantive content preserved.
 - **v4.1** (July 2026) - Added the Independent Validation Anchors design to Phase 3: the `lib/validation/` anchor-lib pattern (independent published-value anchors + splice continuity + level plausibility, each proved by expected-red) that breaks the tautological round-trip validator. Additive.
 - **v4.2** (2026-09-05) - Documented the **Canonical Script Naming** rule (compact `L01_<sid>.py` / `P02_<sid>.py` / `V03_<sid>.py`; suffixed forms are non-canonical and fail `anu-doctor` P02) and the **mutation-testing harness** contract (`mutation_check.py`): three orthogonal corruptions — `scale_+1pct`, `shift_year_+1`, `swap_2_mid` — asserted against the union of round-trip and anchor-suite validation, with CAUGHT / BLIND / EXEMPT / NOT-RUNNABLE verdicts, documented structural exemptions, and tempfile-mirrored canonical safety. Corrected the architecture heading to Four-Phase, updated the `lib/` tree to the v3.1 layout, corrected the Pipeline Context stage numbering to Stage 5, and added Documentation Cascade Writes plus a Data Repository Integration section. `part-of` raised to Anu Framework v12.3.
 

@@ -91,7 +91,7 @@ distribution:
 - Series ID Specification (current: v2.2 — canonical prefixes `D` primary / `XS` extra)
 - Templates and scripts from skill directories
 - Review reference and quality standards
-- Pipeline stage documentation
+- Documentation for each stage of the build
 
 ## Reference Implementation
 

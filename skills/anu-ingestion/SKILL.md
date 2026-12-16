@@ -10,6 +10,18 @@ requires: anu-research
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+P36 detects extension state from fields, not ID suffixes. P31 status/DPR consistency is WARN in the checker. extension is always present (explicit null when not extended). AD is legacy, not a recommended new prefix. Generated chapter synthesis remains separate from source extractions and retains original input hashes. Every subseries needs name, label and units. Excel migration regenerates workbooks rather than renaming bytes. Reserved/purged IDs remain unavailable.
+
 # Anu Ingestion v5.5
 
 **Stage 3 — INGESTION**
@@ -23,8 +35,8 @@ Every series scaffolded by anu-ingestion MUST carry these registry-side fields a
 | Contract | Field | Enforcement |
 |----------|-------|-------------|
 | Validation parity (Decision 0002) | `validation.reference_values` (object or array) + `validation.tolerance` (number, default 0.01) | P32 (FAIL): V03 hardcoded benchmarks must match registry values |
-| Extension binary state (Decision 0003) | `extension` is **object-when-extended** OR **explicitly `null`**, never absent | P36 (FAIL): subseries with `-EXT` iff `extension` block populated and complete |
-| Status taxonomy (Decision 0003 corollary) | `series.status` must be a value from the **Status Taxonomy** table below (the single canonical enum, enforced by `anu-doctor` P06's `VALID_STATUS_RE`) | P31 (FAIL): status matches extension state + DPR claim |
+| Extension binary state (Decision 0003) | `extension` is **object-when-extended** OR **explicitly `null`**, never absent | P36 (FAIL): field-based extension signals require a complete extension block; external source-study work is exempt |
+| Status taxonomy (Decision 0003 corollary) | `series.status` must be a value from the **Status Taxonomy** table below (the single canonical enum, enforced by `anu-doctor` P06's `VALID_STATUS_RE`) | P31 (WARN): status matches extension state + DPR claim |
 | Chopped format (Decision 0005) | Top-level `chopped_format: "wide"|"long"` declared on the registry root (default `"wide"` if absent) | P04 (format-aware): chopped CSV layout matches declaration |
 
 Optional supplementary field: `validation.round_trip_against` may name a book workbook the validator round-trips against, but it does **not** substitute for `validation.reference_values`. See `SERIES_REGISTRY_SCHEMA.md` § Validation Object for full schema.
@@ -55,7 +67,7 @@ Stage 3 — INGESTION
 | Series registry | `Technical/series_registry.json` | JSON |
 | Series decompositions | `Technical/docs/series/S###_DECOMPOSITION.md` | Markdown |
 | Data Provenance Records | `Technical/docs/series/S###_DPR.md` | Markdown |
-| Figure Provenance Records | `Technical/docs/series/Fig#.#_FPR.md` | Markdown |
+| Figure Provenance Records | `Technical/docs/figures/Fig#.#_FPR.md` | Markdown |
 | KB index | `KB_INDEX.md` | Markdown |
 | KB manifest | `KB_MANIFEST.json` | JSON |
 | Absorption report | `Technical/absorbed/ABSORPTION_REPORT.md` | Markdown |
@@ -456,7 +468,7 @@ For projects carrying legacy `AS`/`ES` prefixes (e.g., predecessor replication p
 
 | Command | Description |
 |---------|-------------|
-| `/anu-ingestion init [project]` | Initialize project with Inputs/Technical/Outputs structure |
+| `/anu-ingestion init [project]` | Initialize project with Inputs, Technical and Outputs directories |
 | `/anu-ingestion import [source]` | Import data files into Inputs/ |
 | `/anu-ingestion absorb [chapter]` | Create absorbed database for a chapter |
 | `/anu-ingestion decompose [series_id]` | Create series decomposition document |
@@ -534,7 +546,7 @@ Must also update on completion: Regenerate Ledger (`/anu-ledger generate`). If `
 
 Anu projects ingest data from **the canonical data repository** via the static-checkout pattern. Each L## loader that consumes a data-repository source MUST:
 
-1. Read from `ProjectX/inputs/data-repository/[SOURCE]/`, never from `<data-repository>/DATA/` directly.
+1. Read from `{Project}/Inputs/data-repository/[SOURCE]/`, never from `<data-repository>/DATA/` directly.
 2. Verify the checkout's `PROVENANCE.md` exists and validates (use the shared helper in `anu-replicator/lib/data/data_loader.py` once it lands; see the data-repository revamp Phase 5).
 3. Record the `data_source_id`, `data_repo_version`, and PROVENANCE hash in the DPR (Data Provenance Record) for that series.
 
@@ -543,7 +555,7 @@ If the source you need is NOT in the data repository yet, the answer is to **add
 **Anti-patterns** (anu-doctor will flag):
 - Custom API client in the project that duplicates a data-repository collector
 - Hardcoded paths into `<data-repository>/DATA/...` (bypasses PROVENANCE)
-- Reading another project's `inputs/data-repository/` checkout instead of maintaining your own
+- Reading another project's `Inputs/data-repository/` checkout instead of maintaining your own
 
 Canonical reference: `<data-repository>/docs/DATA_CHECKOUT_CONTRACT.md`.
 
@@ -575,7 +587,7 @@ Canonical reference: `<data-repository>/docs/DATA_CHECKOUT_CONTRACT.md`.
 - **v3.5** (March 2026) — Minor refinements
 - **v4.0** (April 2026) — Registry schema v2.0: added top-level `sources` block with SourceReference entries, per-subseries `source_refs` arrays, provenance index support
 - **v4.1** (May 2026) — Documented agent-executed migrate-scheme procedure for cross-project ID remapping. Codified series-status taxonomy as validated enum. Canonical prefix scheme switched to `{D: primary, AD: additional}` (Series ID Spec v2.1). Batch-create-dpr rejected: DPRs benefit from per-series authoring.
-- **v5.0** (May 2026) — Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 3 — INGESTION), machine-listed Inputs/Outputs tables, Acceptance Gates (including Five Core Principles as invariants), Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage to Stage 3. All substantive content preserved including Series ID Spec v2.1, registry schema, eight sub-processes, Two-Tier Architecture, and migrate-scheme procedure.
+- **v5.0** (May 2026) — Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 3 — INGESTION), machine-listed input and output tables, Acceptance Gates (including Five Core Principles as invariants), Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage to Stage 3. All substantive content preserved including Series ID Spec v2.1, registry schema, eight sub-processes, Two-Tier Architecture, and migrate-scheme procedure.
 - **v5.1** (May 2026) — Added Status Taxonomy table with artifact requirements and EPR flags. Added `study_complete` status for fully-validated series with no temporal extension. Documented project-specific prefix extensions (S/ES/AS convention). Cross-references SERIES_REGISTRY_SCHEMA.md v2.1.0.
 - **v5.2** (June 2026) — Series ID Specification v2.2: canonical prefixes now `{D: primary, XS: extra}`; `AS`/`ES`/`AD` declared LEGACY and rejected by anu-doctor. New mandatory XS classification fields (`xs_class`, `xs_attribution`) driving website sectioning. New mandatory registry fields: `display_name` (public naming, per ANU_NAMING_STANDARD), `publish`, `triage`; per-subseries `label` + `units` required, `mixed_*` unit strings banned (per UNITS_VALIDATION_STANDARD). Added AS/ES→XS migration recipe (steps 8–12) to migrate-scheme.
 - **v5.3** (July 2026) — Status-taxonomy extension: added canonical statuses `theoretical_validated` (theoretical/analytic constructions passing `PASS_THEORETICAL`, no calendar book period) and `extension_only_validated` (post-book-only data validated against its own source, not a book anchor), each with a defined `content_type` + validator-outcome mapping. Added the OPTIONAL `validation_class` companion registry field (`book_verified` / `pipeline_consistent` / `theoretical` / `extension_only` / `study_replication`) and the mandatory partition-by-class certification language (no blanket "N PASS"). Spec/taxonomy-layer release.

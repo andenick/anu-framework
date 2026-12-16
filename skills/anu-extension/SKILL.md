@@ -10,6 +10,18 @@ requires: anu-ingestion, anu-research
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Raw/reindexed dual columns apply only to direct levels; derived formulas recompute from extended components and never splice/reindex the ratio itself. Distinguish source_study extension from this_project work and retain the EPR exemption for source-study work. A registered divergence never waives a critical failed method or certifies it. Absent source-byte pin means nonreproducible, even if execution continues with a warning. P36 currently conflicts with extension_only_validated; retain that limitation, do not invent a passing status.
+
 # Anu Extension v4.2: Maximum Faithfulness Data Extension Framework
 
 A rigorous framework for extending economic data series with complete fidelity to original construction methodology. Every extension must be traceable, documented, and validated.
@@ -621,7 +633,7 @@ The Anu Extension Standard supports live API data pulls for extending series wit
 
 ### API Infrastructure
 
-**Fetcher Utilities** (located in `Technical/scripts/tools/`):
+**Example project utilities**. Supply your own fetchers and document the versions and paths you used. These filenames illustrate their roles.
 - `fred_fetcher.py` - FRED API integration with caching
 - `bea_fetcher.py` - BEA API integration with caching
 - `unified_fetcher.py` - Routes requests to appropriate source
@@ -999,7 +1011,7 @@ If a repository later exposes a direct API, Case A becomes a direct call and the
 | 3.3 | 2026-04-07 | Version bump for Anu Framework v11.0 alignment (format unchanged) |
 | 3.4 | 2026-05-13 | Outputs section tightened to enumerate five concrete artifacts (EPR, EXTENSION_LOG.json, registry block, extended subseries, Divergence Register) |
 | 3.5 | 2026-05-15 | Integrated with the central `DIVERGENCE_REGISTER.json` (via `_shared/divergences.py`) so extension-time divergences are visible to `anu-review` D13 alongside ingestion and manual-adjustment divergences. The `batch-create-epr` idea was considered and rejected: EPRs are content-heavy documents (each documents a methodology choice, splice rationale, and concept-match justification) that benefit from per-series authoring; batch templating would produce uniform-looking shells that hide the methodology decisions. |
-| 4.0 | 2026-05-16 | Rewritten to the framework common template: machine-listed Inputs/Outputs, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table; pipeline stage renumbered to Stage 4. All substantive content preserved, including the 10-step workflow, API integration, visualization requirements, divergence tracking and the certification system. |
+| 4.0 | 2026-05-16 | Rewritten to the framework common template: machine-listed input and output, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table; pipeline stage renumbered to Stage 4. All substantive content preserved, including the 10-step workflow, API integration, visualization requirements, divergence tracking and the certification system. |
 | 4.1 | 2026-07-02 | Added **Vintage Pinning**, with the hard-won realtime-date semantics — a pin is a per-`(series, id)` shipped retrieval date, not a campaign date, and the realtime end date also gates which observation months exist — and **Splice-Continuity Validation**, the machine-enforced companion to Step 8's transition analysis. Both additive. |
 | 4.2 | 2026-09-05 | **Binary-state remediation.** (1) The extended state is now detected from **registry fields** — `extension` non-null, `year_range_extension` populated, or any subseries `role` beginning `extension_` — and **never** from subseries ID name suffixes, closing the case-sensitive `-EXT`/`-COMBINED` escape that let a dozen-plus genuinely-extended live-API series pass while carrying `extension: null`. (2) Added the **external-study exemption**: an `xs_class: external_study` series may carry a non-null `extension` describing the *source study's* own extension, marked `extension.performed_by: "source_study"` versus `"this_project"`, resolving the `study_complete`-requires-EPR versus binary-invariant self-contradiction. (3) `DIVERGENCE_REGISTER.json` is now **unconditionally required once any series is extended**, with an empty `{"divergences": []}` as a valid state, reconciling the unconditional-output-versus-conditional-gate ambiguity that let D13's input silently not exist. Also added: `role` (not ID suffix) named as the machine-readable extension signal, `ADR_TEMPLATE.md` in the template table, a Documentation Cascade Writes table, a Data Repository Integration section, five acceptance gates and four anti-patterns covering binary state, the register, vintage pins and splice continuity. |
 

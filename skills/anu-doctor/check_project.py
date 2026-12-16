@@ -147,7 +147,7 @@ severity in parens:
 P37/P38 need a data-repository loader module exposing validate_checkout() plus
 exception classes named *CheckoutError / *SchemaError / *DriftError; point
 $ANU_DATA_REPOSITORY_LOADER at it, or place it at
-<Inputs/data-repository>/PACKAGES/python/loader.py. Without one the two checks
+Inputs/data-repository/PACKAGES/python/loader.py. Without one the two checks
 WARN-skip rather than silently passing. The checkout directory name defaults to
 "data-repository" and is overridable with $ANU_DATA_REPOSITORY_DIR.
 
@@ -1031,7 +1031,7 @@ def check_P14_crosswalk_completeness(project: Path, reg: dict, res: Result) -> N
 
 
 def check_P15_build_manifest(project: Path, reg: dict, res: Result) -> None:
-    """Technical/Build/ANU_BUILD_MANIFEST.json exists and is valid JSON."""
+    """Check that Technical/Build/ANU_BUILD_MANIFEST.json exists and is valid JSON."""
     manifest = project / "Build" / "ANU_BUILD_MANIFEST.json"
     if not manifest.exists():
         res.add("P15", "WARN", False, "Build/ANU_BUILD_MANIFEST.json missing (anu-build not initialized)", [])
@@ -1759,8 +1759,8 @@ def check_P27_anu_doctor_mandatory(project: Path, reg: dict, res: Result) -> Non
 def check_P28_decision_log_convention(project: Path, reg: dict, res: Result) -> None:
     """Decision documents follow NNNN_*.md numbering and carry an approval timestamp.
 
-    Catches retroactive approvals (a decision recorded as approved at 18:45
-    whose dependent fanout had already started at 19:00 the same day).
+    Flags a step logged at 18:45 if it cites a decision approved later,
+    for example at 19:00 on the same day.
     """
     dec_dir = project / "docs" / "decisions"
     if not dec_dir.exists():
@@ -2152,7 +2152,7 @@ def check_P33_no_nested_git(project: Path, reg: dict, res: Result) -> None:
     """Inputs/ contains no nested .git directories (rebuild anti-pattern)."""
     inputs_dir = project.parent / "Inputs" if (project.parent / "Inputs").exists() else None
     if inputs_dir is None:
-        # Try at project root level (Technical/../Inputs)
+        # Try the Inputs directory at the project root
         inputs_dir = project.parent / "Inputs"
     if not inputs_dir.exists():
         res.add("P33", "WARN", True, "Inputs/ absent (skipped)", [])
@@ -2335,7 +2335,7 @@ def _load_data_repository_loader(repo_dir: Path):
     """Import the data-repository loader module, or return None.
 
     Resolution order: $ANU_DATA_REPOSITORY_LOADER, then
-    <Inputs/data-repository>/PACKAGES/python/loader.py.
+    Inputs/data-repository/PACKAGES/python/loader.py.
     """
     import importlib.util
 
@@ -5750,7 +5750,7 @@ def check_P48_index_claims(project: Path, reg: dict, res: Result) -> None:
     """Numeric/status claims in the index docs are true on disk (FAIL/WARN).
 
     Parses README.md / PROJECT_INDEX.md / Technical/PROJECT_INDEX.md /
-    (Technical/)Handoffs/CURRENT_STATUS.md and compares every
+    Handoffs/CURRENT_STATUS.md (also under the technical root) and compares every
     `N series`, `N/N certified|validated|passing`, `0 FAIL`, `N FAIL` and
     `N published` claim against the registry and the doctor's own last
     certification block. History/changelog/timeline/archive sections and fenced

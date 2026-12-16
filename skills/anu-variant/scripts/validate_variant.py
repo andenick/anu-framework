@@ -140,7 +140,7 @@ def main():
     if args.project_root:
         project_root = Path(args.project_root)
     else:
-        # Default: assume registry is at Project/Technical/catalogs/VARIANT_REGISTRY.json
+        # Legacy default assumes the registry sits two folders below the project root.
         project_root = reg_path.parent.parent.parent
 
     results = {}

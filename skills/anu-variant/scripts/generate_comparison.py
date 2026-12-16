@@ -16,6 +16,8 @@ Usage:
       --output comparison_output.csv [--report comparison_report.md]
 """
 
+from __future__ import annotations
+
 import json
 import sys
 import argparse
@@ -186,10 +188,6 @@ def generate_report(comp_df: pd.DataFrame, variant_ids: list,
 
 
 def main():
-    if not HAS_DEPS:
-        print("ERROR: pandas and numpy required. Install with: pip install pandas numpy")
-        sys.exit(1)
-
     parser = argparse.ArgumentParser(description="Generate cross-variant comparison")
     parser.add_argument("--registry", required=True, help="Path to VARIANT_REGISTRY.json")
     parser.add_argument("--metric", required=True, help="Metric code (e.g., SW01)")
@@ -197,6 +195,10 @@ def main():
     parser.add_argument("--report", help="Optional markdown report path")
     parser.add_argument("--project-root", help="Project root (default: registry parent's parent)")
     args = parser.parse_args()
+
+    if not HAS_DEPS:
+        print("ERROR: pandas and numpy required. Install with: pip install pandas numpy")
+        sys.exit(1)
 
     reg_path = Path(args.registry)
     if not reg_path.exists():

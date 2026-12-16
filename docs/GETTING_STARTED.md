@@ -9,7 +9,7 @@ This guide walks you through applying the Anu Framework to a new data constructi
 
 ## Prerequisites
 
-- An project workspace with the standard layout (Inputs/, Technical/, Outputs/)
+- A project workspace with the standard layout (Inputs/, Technical/, Outputs/)
 - Source materials (PDFs, datasets, API access) for the data you want to construct
 - Python 3.10+ with pandas, numpy, openpyxl, requests
 
@@ -25,11 +25,13 @@ Organize source materials in `Inputs/` (read-only — never modify originals). I
 
 ## Step 2: Initialize the Pipeline
 
+Before running the build, place your `series_registry.json` in the project root or its `Technical/` folder. Use the [registry specification](SERIES_REGISTRY_SCHEMA.md) to record the series you intend to build. The initializer requires this file.
+
 ```
-/anu-pipeline init [project_name]
+/anu-build init
 ```
 
-This creates `Technical/PIPELINE_STATE.json` to track your progress through the 8 stages.
+Stage 0 inventories the project and prepares a build manifest and a series plan. Use `/anu-build status` to track the nine stages, from inventory through distribution.
 
 ## Step 3: Research (Stage 1)
 

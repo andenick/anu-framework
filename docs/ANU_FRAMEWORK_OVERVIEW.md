@@ -44,7 +44,7 @@ The Anu Framework is a **21-skill framework — 19 current pipeline skills plus 
 | 10 | **Anu Publish** | v2.3 | Stage 8a | `anu-publish/SKILL.md` | GitHub replication channel + `web` export contract (P01–P17 gate) |
 | 11 | **Anu Drive** | v2.0 | Stage 8b | `anu-drive/SKILL.md` | Google Drive consumer channel |
 | 12 | **Anu Archive** | v2.0 | Stage 8c | `anu-archive/SKILL.md` | Audit-grade transparency channel |
-| 13 | **Anu Review** | v5.1 | Floating | `anu-review/SKILL.md` | Quality audit (14 dimensions + D13/D14 gates) |
+| 13 | **Anu Review** | v5.2 | Floating | `anu-review/SKILL.md` | Quality audit (14 dimensions + D13/D14 gates) |
 | 14 | **Anu Docs** | v3.0 | Floating | `anu-docs/SKILL.md` | Per-series documentation (T1/T2/T3 tiers) + the Anu Explainer (web-facing) |
 | 15 | **Anu Variant** | v2.0 | Floating | `anu-variant/SKILL.md` | Methodology variant tracking (VPRs) |
 | 16 | **Anu Ledger** | v3.0 | Infrastructure | `anu-ledger/SKILL.md` | Artifact inventory + per-series stage tracking |
@@ -199,7 +199,7 @@ is configured, integration touches every stage:
 |---|---|
 | **Stage 1 — anu-research** | Research JSONs cite repository sources by `data_source_id` (matches `AUTHORITATIVE_COUNTS.json` keys). |
 | **Stage 2 — anu-adequacy** | +1 score if a cited source is in the repository and live; -1 if cited but absent from the repository and the open-API set. |
-| **Stage 2.5 — Data Acquisition** | Project creates `inputs/data-repository/[SOURCE]/` checkouts per the data-checkout contract. PROVENANCE.md records `data_source_id`, version, file hashes. |
+| **Stage 2.5 — Data Acquisition** | Project creates `Inputs/data-repository/[SOURCE]/` checkouts per the data-checkout contract. PROVENANCE.md records `data_source_id`, version, file hashes. |
 | **Stage 3 — anu-ingestion** | L## loaders import `lib/data/data_loader.py`. Never read the repository's canonical store directly. |
 | **Stage 4 — anu-extension** | EPRs record the repository source + snapshot timestamp. Extension refreshes the checkout when the canonical updates. |
 | **Stage 5 — anu-replicator** | `lib/data/data_loader.py` is the canonical helper. Hash-stamps every load against the repository version. |
@@ -244,8 +244,8 @@ Run `/anu-build status` at any point to see progress. Run `/anu-build handoff` t
 
 ## Reference Implementations
 
-- **The example replication** (`projects/example-replication/`) — replication of Anwar Shaikh's *Capitalism: Competition, Conflict, Crises* (2016). Most complete project; exercises all skills. The v11.0 reference.
-- **The reference replication** (`projects/reference-replication/`) — replication of Shaikh & Tonak's *Measuring the Wealth of Nations* (1994). 64 series, first project built end-to-end on anu-build v12.0.
+- **The example replication** — replication of Anwar Shaikh's *Capitalism: Competition, Conflict, Crises* (2016). Most complete project; exercises all skills. The v11.0 reference.
+- **The reference replication** — replication of Shaikh & Tonak's *Measuring the Wealth of Nations* (1994). 64 series, first project built end-to-end on anu-build v12.0.
 
 ---
 
@@ -272,7 +272,7 @@ Study 12 (W4.6, W7.0, W7.1, W8A, W8B):
 Operational rule: **first 10 minutes on the target, not the code.** When Python
 selectively disagrees with a target while other metrics match, the first
 hypothesis is that the target is wrong. Reference implementation:
-`projects/<project>/Technical/studies/<study>/code/lib/target_ledger.py`
+`code/lib/target_ledger.py` relative to the study directory
 (study-local; promotion to a shared framework module pending maintainer approval).
 
 Adoption is opt-in until the next framework-level review. Projects in the

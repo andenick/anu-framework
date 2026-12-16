@@ -10,6 +10,18 @@ requires: anu-replicator, anu-publish, anu-drive
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+The code mirror input is the reviewed, rights-filtered anu-publish export, not the internal Technical/ANU_REPLICATOR tree. Generated artifacts remain prepared until an explicitly authorized dispatch. Preserve the certified artifact replay identity checks; absent certification differs from mismatched bytes.
+
 # Anu Archive v2.0
 
 ## Overview
@@ -204,7 +216,7 @@ It walks the project tree per the Inputs table, copies each artifact into the ri
 |-------------|---------|-----------------|
 | `STEP_LOG.jsonl` | Every action (generate, validate) | `{action, project, version, timestamp, gate_result, validation_results, file_count, total_bytes}` |
 | `NARRATIVE.md` | Every action | Human-readable summary of archive contents, missing provenance records, and validation status |
-| `ANU_LEDGER.json` | Stage 8c completion | Patch: `archive_coverage` updated; the archive is marked as shipped, with version and category counts |
+| `ANU_LEDGER.json` | Stage 8c completion | Patch: `archive_coverage` updated; record the prepared version and category counts. Record delivery separately when confirmed |
 | `PIPELINE_STATE.json` | Generate/validate completion | `stage_8c_archive` block updated with gate result, version, and artifact path |
 
 ---
@@ -338,3 +350,20 @@ This is the Unvarnished design principle applied to sourcing: the archive does n
 ---
 
 *Part of the Anu Framework v12.3 — Comprehensive Audit Archive.*
+
+### Before creating an archive
+
+Choose a new numeric version for each run. The generator refuses to replace an
+existing archive directory or ZIP. It checks the selected inputs for links and
+keeps the output inside the project. It compares Drive versions numerically,
+so 1.10 follows 1.9. It copies the matching master workbooks, CSV files,
+methodology PDF and standard README files from the selected Drive root, along
+with the Series subtree. Review the inventory and distribution rights before
+sharing any files.
+
+Only the root manifest and checksum list are exempt from the inventory. Nested
+files with those names get their own hashes. If validation fails, the directory
+remains available for inspection and the generator skips the ZIP. It verifies
+the compressed contents before creating the final ZIP name. That step requires
+a filesystem that supports hard links. Use the directory alone with
+`--no-zip` on other filesystems.

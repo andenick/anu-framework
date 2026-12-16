@@ -58,7 +58,7 @@
 | [ID]D | [Source] | bea_nipa | BEA:NIPA:[TABLE] | [YYYY-YYYY] | [transform] | [cache path] |
 
 ### Subsource Types
-- `historical` - From `Inputs/ShaikhChoppedTables/` Excel files
+- `historical` - From the historical source workbook identified in the provenance record
 - `shaikh_original` - From Shaikh's original absorbed data
 - `fred` - FRED API (Federal Reserve Economic Data)
 - `bea_nipa` - BEA NIPA tables
@@ -109,7 +109,7 @@ Series [ID] Construction:
 
 | Field | Value |
 |-------|-------|
-| Script Location | `Technical/scripts/series_extensions/extend_[ID].py` |
+| Script Location | [Project-relative path to the Replicator P## processing script] |
 | Script Status | [EXISTS/MISSING] |
 | Last Run | [YYYY-MM-DD HH:MM:SS UTC or N/A] |
 | Run Result | [SUCCESS/FAILED/N/A] |

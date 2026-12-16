@@ -6,6 +6,12 @@ The authoritative current state is always [`ANU_FRAMEWORK_OVERVIEW.md`](ANU_FRAM
 
 ---
 
+## 2026-10-09 — `anu-review` 5.1 → 5.2: certifier repair (framework version unchanged)
+
+The `anu-review` scripts did not enforce the `SKILL.md` contract: on invalid inputs the runner reported 100% / EXEMPLARY, the EPR parser read `NOT CERTIFIED` as `CERTIFIED` and credited 0% faithfulness like 100%, and D10 was stated with two different formulas. `run_review.py` now scores D1–D12 with the documented weights, applies D13/D14 as gates, and returns a non-band `UNVERIFIED` level when evidence (source-reading receipt, a D13 verdict, any dimension) is missing; the old presence checks are weight-0 diagnostics. `validate_epr.py` reads one exact status enum and flags faithfulness < 50% separately from completeness. D10 is one formula (0.35 / 0.55 / 0.10). Contract tests: `tests/test_anu_review_contract.py`.
+
+---
+
 ## 2026-09-05 — v12.3: the enforcement release
 
 The framework described fifteen defect classes that no check actually enforced. A review that read the specs against real projects found each one live somewhere: dead path literals pointing at archived project roots, exceptions swallowed on data paths, credential values sitting in trees, coverage windows the shipped data did not support, units that disagreed with their own source, random-number generators standing in for agency data, README counts that no longer matched their registry, restricted sources shipped under a blanket licence, exports carrying ids their registry did not hold, and validators that passed on any input at all.

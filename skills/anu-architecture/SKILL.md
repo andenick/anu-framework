@@ -10,6 +10,18 @@ requires: anu-ingestion, anu-replicator
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Individual script discovery is 01–99: explicitly exclude the XX00 orchestrator from its own glob. Missing API credentials without a usable pinned cache leave loading incomplete. Preserve raw, final and adjusted data separately; Setup S-prefix is a script namespace, not a series-ID error.
+
 # Anu Architecture v3.0
 
 *Lineage: predecessor architecture v1.1 -> AnuData Architecture v2.0 (May 2026) -> Anu Architecture v2.1 (May 2026 — renamed for framework-name consistency) -> Anu Architecture v3.0.*
@@ -178,7 +190,7 @@ When invoked, the skill interactively prompts the user for project configuration
 
 > Project name?
 > Language? [R / Python / Stata / Mixed]
-> Location? [Technical/AnuArchitecture] (default)
+> Location? [`Technical/AnuArchitecture/`] (default)
 > How many studies/tests?
 > Study names? (comma-separated)
 > Data sources? (comma-separated)
@@ -487,7 +499,7 @@ The exclusion list above is the standard in full. (Earlier revisions pointed at 
 
 ## Error Handling
 
-- **Project not framework-standard** (missing Inputs/Technical/Outputs): Warn user, suggest running `/project-initialization` first
+- **Project not framework-standard** (missing Inputs, Technical or Outputs): Warn user, suggest running `/project-initialization` first
 - **Data sources not found**: L## scripts should fail loudly with diagnostic errors (principle: FAIL LOUDLY from Anu Standard)
 - **Missing packages**: S## scripts check for required packages and report what's missing
 - **Anu Architecture already exists**: If `Technical/AnuArchitecture/` (or legacy `Technical/AnuData/`) already exists, report current state instead of overwriting

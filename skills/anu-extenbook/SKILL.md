@@ -10,6 +10,18 @@ requires: anu-ingestion, anu-research
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+An Extenbook keeps four required sheets in the same file and may add a fifth sheet for Validation. In writer examples, row 0 means the first row in Excel. Check the project’s actual workbook writer before changing filenames.
+
 # Anu Extenbook v4.0
 
 ## Overview
@@ -29,7 +41,7 @@ part-of: Anu Framework v12.3
 
 **Stage 6b — OUTPUT** (human-readable workbook format; `anu-chopped` is Stage 6a, the machine-readable format).
 
-Upstream is Stage 5 (Replication), which writes the workbook, together with Stage 1 (Research) and Stage 3 (Ingestion), which supply its content. Downstream is Stage 7 (Review), whose D9 dimension scores the result.
+Upstream is Stage 5 (Replication), which writes the workbook, together with Stage 1 (Research) and Stage 3 (Ingestion), which supply its content. Run Anu Review when the workbook is ready. Dimension D9 scores its structure and formatting.
 
 ---
 
@@ -91,9 +103,9 @@ Everything the Extenbook writer reads. All paths are relative to the project's `
 
 | Output | Location | Format |
 |--------|----------|--------|
-| Extenbook workbook | `Technical/ANU_REPLICATOR/data/final-data/extenbooks/` | 4-sheet `.xlsx` (Data, Provenance, Research, Construction) |
+| Extenbook workbook | `Technical/ANU_REPLICATOR/data/final-data/extenbooks/` | Data, Provenance, Research and Construction, with optional Validation |
 
-The workbook is the skill's only artifact — there is no log, index, or state file. Note that this SKILL.md records two file-name forms for it: the File Naming Convention section specifies `Anu_Extenbook_S###.xlsx`, while the Output Location listing shows `S###_extenbook.xlsx`. Both forms appear in framework documentation; treat the directory, not the exact stem, as the contract, and match whichever form the project's Replicator already writes.
+Write one workbook per series. The examples use S###_extenbook.xlsx. If a project already uses a different filename, check the writer and update its downstream links together before renaming it.
 
 ---
 
@@ -113,7 +125,7 @@ Each maps onto the four Workflow steps below:
 | Action | What it does |
 |--------|--------------|
 | Verify prerequisites | Workflow Step 1 — confirm DPR/EPR, the research JSON, and the registry entry exist |
-| Generate | Workflow Step 2 — regenerate via the project's Replicator: `cd Technical/ANU_REPLICATOR` then `python replicate.py --series S###` |
+| Generate | Workflow Step 2 — regenerate via the project's Replicator: change into `Technical/ANU_REPLICATOR/` and run `python replicate.py --series S###` |
 | Review output | Workflow Step 3 — open the workbook and check subsource columns, splice highlighting, and the Provenance sheet |
 | Validate against original | Workflow Step 4 — compare against the Chopped source CSV |
 
@@ -217,13 +229,13 @@ Columns: step number, operation, inputs, outputs — read from the `construction
 ## File Naming Convention
 
 ```
-Anu_Extenbook_S###.xlsx
+S###_extenbook.xlsx
 ```
 
 Examples:
-- `Anu_Extenbook_S001.xlsx` - US Industrial Production Index
-- `Anu_Extenbook_S013.xlsx` - US Corporate Rate of Profit
-- `Anu_Extenbook_S047.xlsx` - Market Prices vs Direct Prices
+- `S001_extenbook.xlsx` - US Industrial Production Index
+- `S013_extenbook.xlsx` - US Corporate Rate of Profit
+- `S047_extenbook.xlsx` - Market Prices vs Direct Prices
 
 ---
 
@@ -359,7 +371,7 @@ Templates location: `skills/anu-extenbook/templates/`
 | **Anu Ingestion** (Stage 3) | Upstream — the registry provides all metadata for the Provenance and Construction sheets | `series_registry.json` → Sheets 2 and 4 |
 | **Anu Replicator** (Stage 5) | Upstream — P## scripts generate Extenbooks via `extenbook_writer.py` | processed data + registry → Excel workbook |
 | **Anu Chopped** (Stage 6a) | Peer — the Data sheet mirrors Chopped structure with Excel formatting | Chopped column layout → Sheet 1 |
-| **Anu Review** (Stage 7) | Downstream — the D9 Extenbook Quality dimension scores sheet structure and formatting | Extenbook → review score |
+| **Anu Review** (floating audit) | Downstream — the D9 Extenbook Quality dimension scores sheet structure and formatting | Extenbook → review score |
 | **Anu Visualize** | Peer — complements interactive visualization with a spreadsheet presentation of the same data | same data, different presentation |
 | **Anu Build** | Orchestrator — Extenbook is Stage 6b | stage gate checked; `PIPELINE_STATE.json` updated |
 
@@ -380,7 +392,7 @@ Templates location: `skills/anu-extenbook/templates/`
 A generated Extenbook is accepted when:
 
 - [ ] All four prerequisites hold (DPR, EPR-if-extended, subsource data, registry entry)
-- [ ] The workbook contains all four sheets: Data, Provenance, Research, Construction — and no more
+- [ ] The workbook contains Data, Provenance, Research and Construction. Validation is the only optional sheet.
 - [ ] The Research sheet has one row per entry in `S###_research.json`
 - [ ] The Construction sheet accurately reflects the registry's `construction` array
 - [ ] Every item in the Validation Checklist above passes
@@ -405,7 +417,7 @@ There is no gate script; these are checked by the agent on generation and re-sco
 | 6 | Invent colors instead of using the registry `color` field and the Color Coding Standard | Breaks visual consistency between the Extenbook and the visualization app |
 | 7 | Merge subsources into one column instead of showing each separately | Defeats the skill's whole purpose: every subcomponent must be visible |
 | 8 | Build chapter-level Extenbooks instead of series-level ones | Violates the one-series-per-workbook design and destroys subsource visibility — the very thing the format exists to provide |
-| 9 | Add sheets beyond the four-sheet standard | Every consumer resolves sheets by position and name; extra sheets break the contract and hide content from D9 |
+| 9 | Omit a required sheet or add an undeclared sheet | Keep the four required sheets in order. Only Validation may follow them. |
 | 10 | Skip splice-point highlighting | The key QA signal for an extension transition is lost; a reviewer cannot see where two sources join |
 
 ---
@@ -424,7 +436,7 @@ Subsources with no repository origin leave both fields blank; nothing else about
 
 - **Pipeline Stage**: 6b (OUTPUT — generation)
 - **Upstream**: Stage 5 Replication, Stage 1 Research (research JSONs), Stage 3 Ingestion (DPRs)
-- **Downstream**: Stage 7 Review (D9 Extenbook Quality)
+- **Downstream**: Floating Review (D9 Extenbook Quality)
 - **Adequacy Relevance**: L1 (Source Text) — Extenbook Research sheet draws from KB sources validated by L1
 - **Key Handoff**: Standalone deliverable; reviewed by Anu Review D9
 
@@ -432,7 +444,7 @@ Subsources with no repository origin leave both fields blank; nothing else about
 
 | Aspect | Detail |
 |--------|--------|
-| **Creates** | `Anu_Extenbook_S###.xlsx` (4-sheet workbook per series) |
+| **Creates** | `S###_extenbook.xlsx` (four required sheets and optional Validation) |
 | **Expects** | `S###_DPR.md`, `S###_research.json`, `series_registry.json` |
 | **Must Update on Completion** | No additional updates — Extenbooks are auto-generated outputs |
 
@@ -446,7 +458,7 @@ Subsources with no repository origin leave both fields blank; nothing else about
 |---------|------|---------|
 | 1.0 | 2026-01-30 | Initial release (2-sheet structure) |
 | 2.0 | 2026-03-07 | 4-sheet structure (Research, Construction), year formatting fix, [R:YYYY] headers, registry-driven generation |
-| 2.1 | 2026-03-08 | Removed legacy paths (DEFINITIVE_SERIES_CATALOG.json, create_anu_extenbooks.py, Outputs/Anu_Extenbooks/); updated to Replicator output paths; fixed troubleshooting references |
+| 2.1 | 2026-03-08 | Removed legacy paths (DEFINITIVE_SERIES_CATALOG.json, create_anu_extenbooks.py, former workbook output directory); updated to Replicator output paths; fixed troubleshooting references |
 | 3.0 | 2026-03-15 | Generalized: removed project-specific hardcoding (named absorbed/chopped source directories and named author quotes); replaced with generic terms |
 | 3.2 | 2026-04-07 | Version bump for Anu Framework v6.0 compatibility (format unchanged) |
 | 4.0 | 2026-09-05 | Rewritten to the framework common template. Sheets 3 (Research) and 4 (Construction) now have their own column specifications in Workbook Structure rather than only a mention in the v2.0 changes table. Added an agent-invoked command table (generate / generate-all / validate / regenerate) mapped onto the four workflow steps, a Documentation Cascade Writes table (STEP_LOG + NARRATIVE + LEDGER), a Data Repository Integration section (source identifier plus version stamp in the Provenance sheet), stage labels and artifact flows in the integration table, three further anti-patterns, and two further acceptance-gate items. Stage references renumbered to the 6b scheme, so the legacy-numbering caveat is gone. All substantive content preserved, including the color-coding standard, the `[R:YYYY]` header notation and the troubleshooting entries. |

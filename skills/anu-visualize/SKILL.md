@@ -10,6 +10,18 @@ requires: anu-chopped, anu-replicator
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Choose loader by declared wide/long format; skip the metadata row only for wide data. Test partial extension status before its nonpartial parent; retain partial status. Exclude retired and publish:false series/arms from public views/downloads. Derived/source-study semantics come from fields. Quotes require verified source ledger. Empty filters show a message; the legacy <70% range rule has no verified general interpretation and must not silently remove series without a declared project decision.
+
 # Anu Visualize v6.1
 
 *Renamed from Anu Shiny v4.3. Supports both R Shiny + Plotly and Plotly Dash frameworks.*
@@ -404,7 +416,7 @@ What it owes the repository is **attribution**. Where a chart's underlying serie
 - **v4.0** (March 2026) — Generalized: removed project-specific hardcoding, added Components view mode
 - **v4.3** (April 2026) — Anu Framework v6.0 compatibility
 - **v5.0** (May 2026) — Renamed from Anu Shiny to Anu Visualize. Added Plotly Dash as supported framework. Anu Framework v7.0 integration.
-- **v6.0** (May 2026) — Aligned to the Anu Framework v12.0 common template: explicit Stage Position (Stage 7 — VISUALIZATION), machine-listed Inputs/Outputs, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table. All substantive content preserved — chart types, view modes, quality checklist, data pipeline.
+- **v6.0** (May 2026) — Aligned to the Anu Framework v12.0 common template: explicit Stage Position (Stage 7 — VISUALIZATION), machine-listed input and output, Acceptance Gates, Documentation Cascade Writes, Anti-Patterns table. All substantive content preserved — chart types, view modes, quality checklist, data pipeline.
 - **v6.1** (2026-09-05) — Added the **Data Loader Contract**: six rules the R and Python loaders must implement identically (registry as primary source, canonical `extension_status` derivation, `year_range` mapping, canonical field names `figures`/`subseries`, `skip=1` chopped loading, project-root path resolution), with the derivation table spelled out and a rule that unnamed statuses fall through to `"conceptual"` rather than being presented as book-verified. Added **chopped-format handling** (the loader reads `chopped_format` and pivots long-form to wide). Expanded startup validation from 5 to **8 checks** (chopped-CSV coverage, extension-derivation sanity, style config) and the pre-launch checklist from 12 to **14 items** (Q13 catalog completeness, Q14 figure renderability). Restated Acceptance Gates as LAUNCH-READY / DRAFT / NOT READY. Added a full Anti-Patterns table and a Data Repository Integration section. `part-of` raised to Anu Framework v12.3.
 
 ---

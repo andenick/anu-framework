@@ -204,8 +204,8 @@ The Provenance sheet uses a two-column key-value layout with section headers.
 | 88 | DPR File | docs/series/S###_DPR.md |
 | 89 | EPR File | docs/series/S###_EPR.md |
 | 90 | Raw Data Location | Inputs/API/[SOURCE]/[file].csv |
-| 91 | Extended Data Location | Outputs/Data/##_CHAPTER_NAME/S###_extended.csv |
-| 92 | Shaikh Chopped Source | Inputs/ShaikhChoppedTables/Appendix#_[Name].xlsx |
+| 91 | Extended Data Location | [Project-relative path to the extended CSV] |
+| 92 | Shaikh Chopped Source | [Project-relative path to the original workbook, if used] |
 | 93 | KB Chapter | knowledge_base/body_text/ch##_*.md |
 | 94 | KB Appendix | knowledge_base/figure_metadata/appendix_#_#.json |
 | 95 | Extenbook Generated | YYYY-MM-DD HH:MM:SS |

@@ -197,7 +197,7 @@ def check_gate(project: Path, stage: int) -> dict:
         for channel in ("Publish", "Drive", "Archive"):
             if not (project.parent / "Outputs" / channel).is_dir() \
                     and not (project / "Outputs" / channel).is_dir():
-                warnings.append(f"Outputs/{channel}/ not present")
+                warnings.append(f"Missing Outputs/{channel}/ directory")
 
     else:
         failures.append(f"unknown stage {stage}")

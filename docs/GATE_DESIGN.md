@@ -104,6 +104,18 @@ red one, because it also destroys the signal.
 
 ---
 
+### Public project paths in the framework
+
+The framework teaches a public directory layout. Its manuals, templates, examples
+and skill implementations use a closed grammar for project-relative names.
+The scanner matches directory roots regardless of case. The schema needs exact case and complete tokens, with any surrounding quotes paired. The JSON audit
+reports recognized paths under `public_layout` for review. Other
+detectors still scan the original line. Unknown children of a documented
+directory, extra suffixes, traversal and named project prefixes remain
+findings. The same documented names in a project export are findings too.
+Use `--path-severity fail` to review every reference as a failure. Changes
+to the layout require a documented artifact contract and regression tests.
+
 ## 6. Exemptions
 
 An exemption is a deliberate, recorded decision that a specific finding
