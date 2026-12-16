@@ -146,7 +146,53 @@ def categorize(rel_path: Path) -> str:
     }.get(top, "reference")
 
 
-def build_archive(project: Path, version: str) -> tuple[Path, dict]:
+def _publish_files(export: Path, project_name: str, version: str,
+                   pin: str | None) -> dict[str, str]:
+    """Verify the reviewed anu-publish inventory before creating any output."""
+    if not pin or not re.fullmatch(r"[0-9a-fA-F]{64}", pin):
+        raise ValueError("Supply the independently reviewed Publish manifest SHA-256.")
+    manifest_path = checked_path(export / "MANIFEST.json", export)
+    if manifest_path.resolve(strict=True) != manifest_path:
+        raise ValueError("Publish manifest must be a local, unlinked file.")
+    raw = manifest_path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin.lower():
+        raise ValueError("Publish manifest differs from the reviewed digest.")
+    manifest = json.loads(raw)
+    if (not isinstance(manifest, dict) or manifest.get("project") != project_name
+            or manifest.get("publish_version") != version
+            or manifest.get("profile") not in ("data+pipeline", "data+pipeline+viz", "full")):
+        raise ValueError("Expected a matching project, version and pipeline export.")
+    rows = manifest.get("files")
+    if not isinstance(rows, list) or type(manifest.get("file_count")) is not int or manifest.get("file_count") != len(rows):
+        raise ValueError("Invalid Publish file inventory.")
+    files = {}
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid Publish file entry.")
+        rel, digest = row.get("path"), row.get("sha256")
+        if not isinstance(rel, str) or not isinstance(digest, str):
+            raise ValueError("Expected a relative file path and SHA-256.")
+        parts = rel.split("/")
+        if (not re.fullmatch(r"[a-f0-9]{64}", digest) or rel.casefold() in seen
+                or any(not p or p.endswith((" ", ".")) or re.search(r'[\\:*?"<>|\x00-\x1f]', p)
+                       or p.casefold() in EXCLUDE_DIR_NAMES or p.casefold() == ".env"
+                       or p.casefold() in ("manifest.json", "checksums.txt", "publish_audit.json")
+                       or getattr(os.path, "isreserved", lambda name: False)(p) for p in parts)):
+            raise ValueError("Unsafe, duplicate or malformed Publish inventory entry.")
+        src = checked_path(export / rel, export)
+        if (src.resolve(strict=True) != src or not src.is_file()
+                or src.stat().st_size != row.get("size") or sha256_file(src) != digest):
+            raise ValueError(f"Publish file differs from the reviewed inventory: {rel}")
+        files[rel] = digest
+        seen.add(rel.casefold())
+    if "replicate.py" not in files:
+        raise ValueError("Publish inventory lacks replicate.py.")
+    return files
+
+
+def build_archive(project: Path, version: str, *,
+                  publish_manifest_sha256: str | None = None) -> tuple[Path, dict]:
     project = Path(project).absolute()
     checked_path(project, project)
     registry_path = checked_path(project / "Technical" / "series_registry.json", project)
@@ -164,16 +210,26 @@ def build_archive(project: Path, version: str) -> tuple[Path, dict]:
     if archive_dir.resolve().is_relative_to(kb_src.resolve()):
         raise ValueError("The knowledge base cannot contain the destination")
 
+    export = project / "Outputs" / f"{project_name}_Publish_v{version}"
+    inventory = None
+    if publish_manifest_sha256 is not None:
+        checked_path(export, project)
+        inventory = _publish_files(export, project_name, version, publish_manifest_sha256)
+    else:
+        print("PRIVATE DRAFT: using the local reference replicator. No Publish digest supplied.", file=sys.stderr)
+
     # Inspect selected inputs only. An unrelated previous output must not
     # determine whether the next archive can be created.
     prefix = f"{project_name}_Drive_v"
     drive_dirs = [p for p in (project / "Outputs").glob(prefix + "*")
                   if p.is_dir() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p.name[len(prefix):])]
     drive_dirs.sort(key=lambda p: (numeric_version(p.name[len(prefix):]), p.name))
-    sources = [project / "Technical" / "reference-replicator", kb_src,
+    sources = [kb_src,
                project / "Technical" / "docs" / "series",
                project / "Technical" / "docs" / "figures",
                project / "Technical" / "Reviews"]
+    if inventory is None:
+        sources.append(project / "Technical" / "reference-replicator")
     if drive_dirs:
         sources.append(drive_dirs[-1])
     for source in sources:
@@ -186,9 +242,15 @@ def build_archive(project: Path, version: str) -> tuple[Path, dict]:
     print(f"Anu Archive — generating {project_name} Archive v{version}")
     print(f"  output: {archive_dir}")
 
-    # code/ — mirror of the anu-publish repo
-    code_src = project / "Technical" / "reference-replicator"
-    n_code = copy_tree(code_src, archive_dir / "code")
+    # A supplied digest selects only the reviewed files. Never fall back on a mismatch.
+    if inventory is None:
+        n_code = copy_tree(project / "Technical" / "reference-replicator", archive_dir / "code")
+    else:
+        for rel, digest in inventory.items():
+            dst = archive_dir / "code" / rel
+            if not copy_file(export / rel, dst) or sha256_file(dst) != digest:
+                raise ValueError(f"Publish file changed while copying: {rel}")
+        n_code = len(inventory)
     print(f"  code/        {n_code} files")
 
     # data/ — mirror of the latest Drive package
@@ -261,7 +323,11 @@ def build_archive(project: Path, version: str) -> tuple[Path, dict]:
     _write_readme(archive_dir, registry, version)
 
     # MANIFEST.json + CHECKSUMS.txt
-    manifest = _write_manifest(archive_dir, project, registry, version)
+    if inventory is None:
+        readme = archive_dir / "README.md"
+        readme.write_text("**Private draft. Contains local reference code.**\n\n" +
+                          readme.read_text(encoding="utf-8"), encoding="utf-8")
+    manifest = _write_manifest(archive_dir, project, registry, version, publish_manifest_sha256)
     _write_checksums(archive_dir, manifest)
 
     return archive_dir, manifest
@@ -328,7 +394,8 @@ def _write_readme(archive_dir: Path, registry: dict, version: str) -> None:
     (archive_dir / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _write_manifest(archive_dir: Path, project: Path, registry: dict, version: str) -> dict:
+def _write_manifest(archive_dir: Path, project: Path, registry: dict, version: str,
+                    publish_manifest_sha256: str | None = None) -> dict:
     cfg = registry.get("drive_config", {})
     files = []
     category_counts: dict[str, int] = {}
@@ -372,6 +439,11 @@ def _write_manifest(archive_dir: Path, project: Path, registry: dict, version: s
         "total_bytes": total_bytes,
         "files": files,
     }
+    if publish_manifest_sha256 is None:
+        manifest["code_source"] = "internal-draft"
+    else:
+        manifest["code_source"] = "anu-publish"
+        manifest["publish_manifest_sha256"] = publish_manifest_sha256.lower()
     (archive_dir / "MANIFEST.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
@@ -553,6 +625,8 @@ def main() -> int:
     parser.add_argument("--kb-root", default=str(DEFAULT_KB_ROOT_REL),
                         help="Knowledge-base root relative to the project "
                              f"(default: {DEFAULT_KB_ROOT_REL.as_posix()})")
+    parser.add_argument("--publish-manifest-sha256",
+                        help="Reviewed Publish digest. Omit only for private internal drafts.")
     args = parser.parse_args()
     global KB_ROOT_REL
     KB_ROOT_REL = Path(args.kb_root)
@@ -573,7 +647,8 @@ def main() -> int:
     version = args.version or registry.get("drive_config", {}).get("drive_version", "1.0")
 
     try:
-        archive_dir, manifest = build_archive(project, version)
+        archive_dir, manifest = build_archive(
+            project, version, publish_manifest_sha256=args.publish_manifest_sha256)
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

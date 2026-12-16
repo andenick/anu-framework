@@ -247,9 +247,9 @@ Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (
     },
     "L5_validation_data": {
       "score": 88,
-      "status": "PASS",
+      "status": "FAIL",
       "checks": {},
-      "gaps": ["No external validation for intermediate accounts T507-T510"]
+      "gaps": ["No external validation for key intermediate accounts T507-T510"]
     },
     "L6_data_authenticity": {
       "status": "BLOCKED",
@@ -430,7 +430,7 @@ Three overrides sit on top of the weighted average:
 2. **Any layer below 70 → capped at INSUFFICIENT**, regardless of the weighted average.
 3. **Layer 6 is binary.** If any series would require synthetic data, the outcome is BLOCKED and real data must be acquired before proceeding — there is no partial credit.
 
-Downstream consumers enforce the verdict: Anu Ingestion proceeds on ADEQUATE or better, warns on INSUFFICIENT, and refuses to start on BLOCKED. Anu Review reads the report as its unweighted D0 gate check.
+Downstream consumers enforce the verdict: Anu Ingestion proceeds on ADEQUATE or better, requires remediation before starting on INSUFFICIENT, and refuses to start on BLOCKED. Anu Review reads the report as its unweighted D0 gate check.
 
 ---
 
