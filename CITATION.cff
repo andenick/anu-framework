@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "Anu Framework: agent-driven data construction and reproducible publication"
+message: "If you use this software, please cite it using the metadata in this file."
+type: software
+authors:
+  - name: "Anu Framework contributors"
+repository-code: "https://github.com/andenick/anu-framework"
+version: "12.3.0"
+license: MIT
+abstract: >-
+  Anu organizes empirical research from the first source through replication
+  and publication. The framework includes 19 current skills and retains two
+  earlier skills for compatibility.
+keywords:
+  - data-construction
+  - reproducible-research
+  - ai-agents
+  - claude
