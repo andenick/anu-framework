@@ -20,7 +20,11 @@ Inputs are read-only originals. Missing values, unavailable sources and unsuppor
 
 Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
 
-The code mirror input is the reviewed, rights-filtered anu-publish export, not the internal Technical/ANU_REPLICATOR tree. Generated artifacts remain prepared until an explicitly authorized dispatch. Preserve the certified artifact replay identity checks; absent certification differs from mismatched bytes.
+For review, supply `--publish-manifest-sha256` using the independently reviewed digest of the rights-filtered Publish manifest. Only the listed files enter `code/`. The generator checks their paths, sizes and hashes against that manifest. It stops on a mismatch. Review the rights to the data and provenance separately.
+
+Without a digest, the generator creates a private draft using `Technical/reference-replicator/`. The README and manifest label the draft. Keep it local.
+
+Generated artifacts remain prepared until an explicitly authorized dispatch. Preserve the certified artifact replay identity checks; absent certification differs from mismatched bytes.
 
 # Anu Archive v2.0
 
@@ -112,7 +116,7 @@ The generator walks a project's `Technical/` tree and pulls:
 
 | Archive location | Source in the project |
 |---|---|
-| `code/` | `Technical/reference-replicator/` (the `anu-publish` repo) — excluding `.git/`, `__pycache__/`, `data/cache/` |
+| `code/` | `Outputs/{Project}_Publish_v{version}/` using the reviewed inventory for a pipeline profile |
 | `data/master/`, `data/series/` | The most recent `Outputs/{Project}_Drive_v*/` package |
 | `data/methodology.pdf` | The methodology PDF from the latest Drive package or `Technical/` |
 | `provenance/series/` | `Technical/docs/series/*_DPR.md`, `*_EPR.md`, `*_DECOMPOSITION.md` |
@@ -194,7 +198,7 @@ A09 and A10 are the only scrubbing rules. Unlike `anu-publish`, internal vocabul
 This skill ships an executable generator at `generate_archive_package.py` (alongside this SKILL.md). It is the canonical implementation of `/anu-archive generate`.
 
 ```bash
-python generate_archive_package.py <project_root> [--version X.Y] [--no-zip]
+python generate_archive_package.py <project_root> [--version X.Y] [--no-zip] [--publish-manifest-sha256 SHA256]
 ```
 
 It walks the project tree per the Inputs table, copies each artifact into the right archive location, computes SHA-256 for every file, writes `MANIFEST.json` and `CHECKSUMS.txt`, renders `README.md` from the registry's `drive_config`, runs the A01–A13 validation rules, and (unless `--no-zip`) packages the result as `{ProjectName}_Archive_v{VERSION}.zip`. Output goes to `{project}/Outputs/{ProjectName}_Archive_v{VERSION}/`.

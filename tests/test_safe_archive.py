@@ -124,3 +124,39 @@ def test_changed_source_leaves_no_final_zip(tmp_path):
         archive.package_verified(out, manifest)
     assert not out.with_name(out.name + ".zip").exists()
     assert not list(out.parent.glob("*.partial"))
+
+
+def test_reviewed_inventory_excludes_unlisted_files(tmp_path):
+    fixture_project(tmp_path)
+    export = tmp_path / "Outputs" / "Demo_Publish_v2.0"
+    export.mkdir()
+    entry = export / "replicate.py"
+    entry.write_bytes(b"# reviewed")
+    (export / "scratch.txt").write_text("excluded")
+    manifest = export / "MANIFEST.json"
+    manifest.write_text(json.dumps({
+        "project": "Demo", "publish_version": "2.0", "profile": "data+pipeline",
+        "file_count": 1, "files": [{"path": "replicate.py", "size": entry.stat().st_size,
+                                     "sha256": archive.sha256_file(entry)}],
+    }))
+    pin = archive.sha256_file(manifest)
+    with pytest.raises(ValueError, match="reviewed digest"):
+        archive.build_archive(tmp_path, "2.0", publish_manifest_sha256="0" * 64)
+    entry.write_bytes(b"# tampered")
+    with pytest.raises(ValueError, match="inventory"):
+        archive.build_archive(tmp_path, "2.0", publish_manifest_sha256=pin)
+    assert not (tmp_path / "Outputs" / "Demo_Archive_v2.0").exists()
+
+    entry.write_bytes(b"# reviewed")
+    target, record = archive.build_archive(tmp_path, "2.0", publish_manifest_sha256=pin)
+    assert record["publish_manifest_sha256"] == pin
+    assert [p.name for p in (target / "code").iterdir()] == ["replicate.py"]
+    assert (target / "code/replicate.py").read_bytes() == entry.read_bytes()
+    assert not archive.validate_archive(target)[0]
+
+
+def test_unpinned_reference_code_is_a_private_draft(tmp_path):
+    fixture_project(tmp_path)
+    target, record = archive.build_archive(tmp_path, "2.0")
+    assert record["code_source"] == "internal-draft"
+    assert "Private draft" in (target / "README.md").read_text(encoding="utf-8")
