@@ -24,7 +24,7 @@ artifact that was deliberately skipped has one row explaining why.
 | `data/raw/` | Regenerable from public APIs |
 | `__pycache__/`, `.pytest_cache/` | Build artifacts |
 | `.git/` | History stays with predecessor |
-| `Technical/internal_tools/` | Predecessor-internal infrastructure (not part of public release) |
+| [Path to excluded predecessor tools] | Predecessor-internal infrastructure (not part of public release) |
 | Anything matching `<internal-codename>/` | Internal references unsuitable for the new rebuild |
 
 ## Sentinel

@@ -10,6 +10,18 @@ requires: anu-replicator, anu-chopped
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Preserve existing versioned export bytes: stage a new dated candidate or snapshot before any authorized replacement. Resolve export names from the actual generator/layout. MIT code licensing does not license third-party data. A missing certifying replay receipt prevents PUBLISH-READY even where static checks warn. Packaging is prepared, never an implicit push or shipped status.
+
 # Anu Publish v2.3
 
 **Stage 8a — DISTRIBUTION (Publish)**
@@ -100,7 +112,7 @@ python generate_package_registry.py --project <project_root> \
 
 Three properties matter and are tested: it is **deterministic** (two runs on the same inputs differ only in `generated_at`), `--check` is **read-only** (it regenerates in memory, diffs against the committed file ignoring `generated_at`, and exits 1 with a field-level diff), and it **never infers metadata the source registry does not record** — a missing licence is reported as missing, not filled in. `anu-doctor` D20 runs its `--check` when a package names it as its generator.
 
-**`scrub_dprs.py`** — emits publication-safe copies of per-series DPRs for the cases where a scrubbed DPR *is* what should ship (the `full` profile, transparency bundles). The preferred remediation remains shipping the Anu Explainer and excluding raw DPRs. It strips HTML comments, replaces relative workspace paths with plain-English source names via a substitution map (`--subs-map`), neutralises internal jargon, and keeps methodology substance verbatim. **Idempotent** — a second pass is a no-op. Run `audit.py` over the output to confirm the scrub is clean.
+**`scrub_dprs.py`** prepares draft DPR copies for transparency bundles. Prefer shipping the Anu Explainer when raw DPRs are unnecessary. Use a separate output folder with no existing target files. The tool strips HTML comments and internal jargon, and maps complete workspace paths to plain-English labels. Put an embedded path in matching quotes or backticks. An unquoted path must end its line. Each `--subs-map` expression must match the entire path and supply a static label. Unknown or ambiguous references stop the batch before writing. A diagnostic identifies the document in sorted order and the line where possible. Review existing output separately after any failed run. Inspect every draft manually and run `audit.py --project <out-dir> --strict` before publication.
 
 ```bash
 python scrub_dprs.py --docs-dir <docs/series> --out-dir <scrubbed> [--subs-map map.json]
@@ -320,7 +332,7 @@ references:
 |-------------|---------|-----------------|
 | `STEP_LOG.jsonl` | Every action (audit, package, validate) | `{action, project, profile, timestamp, gate_result, check_results}` |
 | `NARRATIVE.md` | Every action | Human-readable summary of audit findings, scrub hits, and validation results |
-| `ANU_LEDGER.json` | Stage 8a completion | Patch: `publish_coverage` updated; package marked as shipped with profile and version |
+| `ANU_LEDGER.json` | Stage 8a completion | Patch: `publish_coverage` updated; package marked as prepared with profile and version |
 | `PIPELINE_STATE.json` | Package/validate completion | `stage_8a_publish` block updated with gate result, profile, version, artifact path |
 
 ## Integration with Anu Framework
@@ -365,7 +377,7 @@ Published manifests MUST pin the data repository version at construction time. B
 | 1.0 | 2026-05-13 | Initial release — scrub rules, four packaging profiles, pre-publication validation gate, CITATION.cff and README templates |
 | 1.1 | 2026-05-14 | Added the `generate_publish_package.py` executable generator; renumbered the validation gate as P01-P12 to mirror the generator's static checks |
 | 1.2 | 2026-05-15 | Added `audit.py` as canonical pre-publication scrub implementation; formalized `.publish_ignore` exclusion manifest with documented FAIL/WARN scrub pattern set. Friction-Point-4 absorbed from the reference-replication build experience. |
-| 2.0 | 2026-05-16 | Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 8a — DISTRIBUTION Publish), machine-listed Inputs/Outputs tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. All substantive content preserved including audit phases, packaging profiles, P01-P12 gate, and templates. |
+| 2.0 | 2026-05-16 | Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 8a — DISTRIBUTION Publish), machine-listed input and output tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. All substantive content preserved including audit phases, packaging profiles, P01-P12 gate, and templates. |
 | 2.1 | 2026-06-10 | Scrub hardening + the web export contract. **P10 (absolute paths) and P11 (internal refs) promoted WARN→FAIL** (workspace paths had shipped to the public web under WARN). audit.py FAIL pattern coverage extended to every absolute-path form. P12 now also rejects internal staging dirs (`inputs_bundled/`, `SalvagedInputs/`). New **`web` packaging profile** — publish-filtered registry + chopped CSV + parquet + generated `data_dictionary.csv` + explainers + scrubbed DPRs + `WEB_MANIFEST.json` (downloads contract: CSV + parquet only). New gates: P13 DICTIONARY_PRESENT (web), P14 UNITS_DECLARED (no `mixed_*` units), P15 NO_UNPUBLISHED_SERIES (web). |
 | 2.3 | 2026-09-05 | **Rights and parity gates.** The gate runs **P01–P17**: **P16_RIGHTS_CARRIED** — every exported series whose source or citation carries rights text must ship a per-series `rights` value in both the manifest record and `data_dictionary.csv`, and a series recorded as `redistribution: no` / `not cleared` / `USER GATE` must be withheld rather than relabelled under a blanket licence; **P17_EXPORT_PARITY** — the exported id set equals the registry `publish:true` set in both directions, every `counts.*` integer in the manifests and the shipped registry copy is recomputed from the shipped files, and the shipped registry copy carries no `publish:false` entry that is not a `data_unavailable` tombstone. Both close defect classes measured in real exports: restricted sources shipped under a blanket licence, an export shipping more ids than its registry held, and a manifest carrying another project's count. New **`generate_package_registry.py`** — the generic replication-package generator of [`docs/ANU_PACKAGE_SCHEMA.md`](../../docs/ANU_PACKAGE_SCHEMA.md) §6: an object- or array-form project registry becomes a schema-1.1 `anu/series_registry.json` covering the `publish:true` set plus `data_unavailable` tombstones; deterministic, with a read-only `--check` mode and a leak guard, and it never infers metadata the source registry does not record. anu-doctor mirrors P16/P17 as project-mode P50/P51, and its framework check D20 enforces the package contract across an estate. |
 

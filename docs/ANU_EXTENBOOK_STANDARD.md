@@ -140,7 +140,7 @@ Anu_Extenbook_S###.xlsx
 ## Output Directory Structure
 
 ```
-<project>/Outputs/Anu_Extenbooks/
+<project>/Technical/ANU_REPLICATOR/data/final-data/extenbooks/
 ├── Chapter_02/
 │   ├── Anu_Extenbook_S001.xlsx
 │   ├── Anu_Extenbook_S002.xlsx
@@ -185,16 +185,7 @@ grep "S###" catalogs/SERIES_SUBSOURCES.json
 
 ### Step 2: Generate Extenbook
 
-```bash
-# Single series
-python create_anu_extenbooks.py --series S001
-
-# Entire chapter
-python create_anu_extenbooks.py --chapter 2
-
-# All chapters
-python create_anu_extenbooks.py --all
-```
+Use the project’s Replicator and the [current generation instructions](../skills/anu-extenbook/SKILL.md). For a project that implements the Replicator CLI, run `python replicate.py --series S001` from its Replicator folder.
 
 ### Step 3: Review Output
 
@@ -210,10 +201,7 @@ python create_anu_extenbooks.py --all
 
 ### Step 4: Validate Against Original
 
-Compare with Shaikh Chopped source file:
-```
-Inputs/ShaikhChoppedTables/Appendix#_*.xlsx
-```
+Compare the values with the original Chopped source named in the series provenance record. Record the workbook, sheet and cells used.
 
 ---
 
@@ -329,34 +317,7 @@ For each generated Anu Extenbook:
 
 ## Script Reference
 
-### Main Script
-
-**Location**: `Technical/scripts/create_anu_extenbooks.py`
-
-### Key Functions
-
-| Function | Purpose |
-|----------|---------|
-| `generate_series_extenbook(series_id)` | Create one extenbook |
-| `create_data_sheet(ws, ...)` | Build Sheet 1 |
-| `create_provenance_sheet(ws, ...)` | Build Sheet 2 |
-| `generate_chapter_extenbooks(chapter)` | Generate all for chapter |
-| `create_master_index(all_created)` | Create summary workbook |
-
-### Command Line Usage
-
-```bash
-# Single series
-python create_anu_extenbooks.py --series S001
-
-# Single chapter
-python create_anu_extenbooks.py --chapter 2
-
-# All chapters
-python create_anu_extenbooks.py --all
-```
-
----
+The project supplies the Replicator and workbook writer. See the [Extenbook skill](../skills/anu-extenbook/SKILL.md) for the current four-sheet contract.
 
 ## Templates
 
@@ -401,7 +362,7 @@ Reference Anu Extenbooks during chapter reviews to validate data construction.
 | Rules File | `.cursor/rules/anu-extenbook.md` |
 | Data Template | `skills/anu-extenbook/templates/EXTENBOOK_DATA_TEMPLATE.md` |
 | Provenance Template | `skills/anu-extenbook/templates/EXTENBOOK_PROVENANCE_TEMPLATE.md` |
-| Generation Script | `<project>/Technical/scripts/create_anu_extenbooks.py` |
+| Generation Script | Project Replicator's `replicate.py` |
 
 ---
 

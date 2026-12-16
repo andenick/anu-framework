@@ -241,15 +241,15 @@
 
 | Component | Version | Location |
 |-----------|---------|----------|
-| UnifiedDataFetcher | 1.0 | `Technical/scripts/tools/unified_fetcher.py` |
-| FREDFetcher | 1.0 | `Technical/scripts/tools/fred_fetcher.py` |
-| BEAFetcher | 1.0 | `Technical/scripts/tools/bea_fetcher.py` |
+| UnifiedDataFetcher | [Actual version or N/A] | [Project-relative path or N/A] |
+| FREDFetcher | [Actual version or N/A] | [Project-relative path or N/A] |
+| BEAFetcher | [Actual version or N/A] | [Project-relative path or N/A] |
 
 ### Extension Script
 
 | Field | Value |
 |-------|-------|
-| Script Location | `Technical/scripts/series_extensions/extend_[S###].py` |
+| Script Location | [Project-relative path to the Replicator P## processing script] |
 | Script Version | [Version] |
 | Last Run | [YYYY-MM-DD HH:MM:SS UTC] |
 | Run Status | [SUCCESS/FAILED] |
@@ -269,7 +269,7 @@
 
 ### Subsource Types
 
-- `historical`: From `Inputs/ShaikhChoppedTables/` Excel files
+- `historical`: From the historical source workbook identified in the provenance record
 - `shaikh_original`: From Shaikh's original data (pre-2012)
 - `fred`: FRED API (Federal Reserve Economic Data)
 - `bea_nipa`: BEA NIPA tables

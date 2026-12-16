@@ -10,6 +10,18 @@ requires: none
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+P23 writes SERIES_CORRESPONDENCE_MATRIX.json only with --write-matrix. Project --json prints stdout and writes nothing; framework --json writes its requested report. P36 is field-based (extension block/year_range_extension/extension_* role), with source_study external-study exemption. Current P36 executable still restricts extended statuses to validated_book_and_extension and its partial form: extension_only_validated compatibility is unresolved; do not claim it passes. Count 19 active + two redirects, not 21 active. Certification is scoped to checker version/date.
+
 # Anu Doctor v2.12
 
 Two-mode self-audit for framework and project consistency. "Entirely integrated across all skills" is not a state you reach once — it is a property you have to *keep*. Anu Doctor turns integration from a recurring manual cleanup into an invariant the framework enforces on itself.
@@ -162,7 +174,7 @@ P##-checks verify that an individual data project is internally consistent:
 | P33 | `Inputs/` contains no nested `.git` directories | WARN |
 | P34 | Every top-level figure is referenced by at least one series | WARN |
 | P35 | `PROJECT_INDEX.md` exists at the project root | WARN |
-| P36 | Extension binary invariant: a series has `-EXT`/`-COMBINED` subseries iff its `extension` block is populated and complete | FAIL |
+| P36 | Extension binary invariant: extension state is detected from registry fields, requiring a complete extension block; source-study external-study exemption applies | FAIL |
 | P37 | Every `Inputs/<data-repository>/[SOURCE]/` checkout has a valid `PROVENANCE.md` (schema + files present) | FAIL |
 | P38 | Every `Inputs/<data-repository>/` checkout's file SHA-256s match `PROVENANCE.md` (strict re-hash) | FAIL |
 | P39 | No code hardcodes an absolute canonical-store path (reads go through `Inputs/<data-repository>/`) | WARN |
@@ -179,7 +191,7 @@ P##-checks verify that an individual data project is internally consistent:
 | P45 | **Path literals resolve** (v2.9): string constants in `.py` matching `^[A-Za-z]:[\\/]` or containing a workspace-root segment; a segment naming an archived/renamed root ⇒ FAIL anywhere, docstrings included. **The archived-root list is empty by default** — supply it with `--archived-roots OLD1,OLD2` (or `$ANU_ARCHIVED_ROOTS`); the framework ships nobody's retired project names. On data/validator paths (`code, L_load, P_process, V_validate, lib, pipeline, scripts, src`, or `^(L\|P\|V\|M)\d{2}` files) an absolute or workspace-rooted literal that does not exist ⇒ WARN (exempt: `os.environ`/`getenv` in the statement, `*_URL`/`*_DOC*` targets, docstrings, URLs). | FAIL / WARN |
 | P46 | **No silent exceptions** (v2.9): an `except` handler whose body is only `pass` / `continue` / bare-or-`None` `return` / `print` / `logging\|logger\|warnings` calls ⇒ FAIL on data/validator paths or for any bare `except:`, WARN elsewhere. | FAIL / WARN |
 | P47 | **UTF-8 writers** (v2.9): `json.dump(s)` without `ensure_ascii=False`; `open(…, "w"/"a")` without `encoding=`; `write_text` without `encoding=` ⇒ FAIL when the target names `series_registry` / `MANIFEST` / `data_dictionary` / `LEDGER` / `PIPELINE_STATE` / `DIVERGENCE_REGISTER` / `SUBSERIES_METADATA`, else WARN. | FAIL / WARN |
-| P48 | **Index claims** (v2.11): `README.md`, `PROJECT_INDEX.md`, `Technical/PROJECT_INDEX.md` and `(Technical/)Handoffs/CURRENT_STATUS.md` are parsed for `N series`, `N/N certified\|validated\|passing`, `0 FAIL` / `N FAIL`, `N published` and compared **exactly** to the registry (total or `publish:true`) and to the `--stamp` certification block; a mismatch ⇒ FAIL; a `REVIEW-CORRECTION`-annotated line ⇒ WARN "annotated, pending rewrite"; a certification claim without a doctor version and ISO date ⇒ WARN; history/changelog sections and fenced code are skipped; a project-level doc measured against a nested module registry ⇒ WARN. See `docs/RECERTIFICATION.md`. | FAIL / WARN |
+| P48 | **Index claims** (v2.11): `README.md`, `PROJECT_INDEX.md`, `Technical/PROJECT_INDEX.md` and `Handoffs/CURRENT_STATUS.md` and `Technical/Handoffs/CURRENT_STATUS.md` are parsed for `N series`, `N/N certified\|validated\|passing`, `0 FAIL` / `N FAIL`, `N published` and compared **exactly** to the registry (total or `publish:true`) and to the `--stamp` certification block; a mismatch ⇒ FAIL; a `REVIEW-CORRECTION`-annotated line ⇒ WARN "annotated, pending rewrite"; a certification claim without a doctor version and ISO date ⇒ WARN; history/changelog sections and fenced code are skipped; a project-level doc measured against a nested module registry ⇒ WARN. See `docs/RECERTIFICATION.md`. | FAIL / WARN |
 | P49 | **No secrets** (v2.9): every text file under the project (excluding `Inputs`, `_snapshots`, `.git`, `data`, virtualenvs, >2 MB) is scanned for provider key patterns (32-hex agency keys anchored on their provider word, a BEA-style UUID, an anchored 40-hex census key, JWTs, `sk-`, `ghp_`, and generic `key\|secret\|token\|password = <16+ chars>` minus placeholders and identifiers); any hit ⇒ FAIL reporting `path:line` and the value's **first 4 characters only**. The value is never printed. | FAIL |
 | P50 | **Rights carried** (v2.11, export-aware): for the newest web export, every exported series whose source/citation carries rights text (`licen[cs]e\|rights\|redistribut\|personal communication\|not cleared\|USER GATE\|licensing_gate\|crown\|non-commercial\|CC-BY\|restricted`) must have a non-empty per-series `rights` value in BOTH the export manifest and `data_dictionary.csv` ⇒ else FAIL; `redistribution: no` / `not cleared` / `USER GATE` shipped anyway ⇒ FAIL "withhold"; rights text + `publish:true` + no registry-level rights field ⇒ WARN. No export ⇒ WARN `no web export found`. Mirrors anu-publish P16. | FAIL / WARN |
 | P51 | **Export parity** (v2.11, export-aware): (a) exported series id set == registry `publish:true` set, reported in both directions; (b) every `counts.*` integer in `WEB_MANIFEST.json` / `MANIFEST.json` / the shipped registry copy recomputed from the shipped files (unverifiable keys skipped, never guessed); (c) the shipped registry copy carries no `publish:false` entry that is not a `data_unavailable` tombstone. Newest export by version; a module-named sub-export wins; a project-level export over a nested module registry is scored in module-subset scope. Mirrors anu-publish P17. | FAIL / WARN |
@@ -352,7 +364,7 @@ $ python check_framework.py --json
 `check_project.py` adds a data-repository compliance check:
 
 1. **Enumerate** every `Inputs/<data-repository>/[SOURCE]/` checkout in the project. The directory name defaults to `data-repository` and is overridable with `$ANU_DATA_REPOSITORY_DIR`.
-2. **For each checkout, verify** (through the repository's own loader module — point `$ANU_DATA_REPOSITORY_LOADER` at it, or place it at `<Inputs/data-repository>/PACKAGES/python/loader.py`):
+2. **For each checkout, verify** (through the repository's own loader module — point `$ANU_DATA_REPOSITORY_LOADER` at it, or place it at `Inputs/data-repository/PACKAGES/python/loader.py`):
    - PROVENANCE.md exists
    - PROVENANCE.md has the required YAML frontmatter fields
    - `canonical_path` resolves to an existing folder

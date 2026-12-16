@@ -10,6 +10,18 @@ requires: anu-research
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Gate precedence: L6 BLOCKED vetoes the weighted score; any scored layer below 60 blocks, any below 70 caps at INSUFFICIENT. Stage 3 requires overall >=80 and no blocking layer/veto. Page completeness 94.6% fails the >=95% check; footnotes 88.9% fail >=90%. L6 must be explicitly recorded, never silently inferred from five layer scores.
+
 # Anu Adequacy v2.0
 
 A post-research readiness check that validates whether the Knowledge Base, series definitions, data sources, construction logic, and validation data are sufficient to construct all series in a chapter with full traceability. Produces an `ADEQUACY_REPORT.json` artifact that gates entry to Stage 3 (Ingestion).
@@ -173,8 +185,8 @@ Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (
   "assessment_date": "2026-03-22",
   "assessor": "agent",
   "version": "1.0",
-  "overall_adequacy": "ADEQUATE",
-  "overall_score": 92,
+  "overall_adequacy": "BLOCKED",
+  "overall_score": 92.45,
   "layers": {
     "L1_source_text": {
       "score": 95,
@@ -184,7 +196,7 @@ Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (
           "expected": 56,
           "found": 53,
           "pct": 94.6,
-          "status": "PASS",
+          "status": "FAIL",
           "detail": "Pages 95-150; missing page_097, page_098, page_142"
         },
         "appendix_pages": {
@@ -210,10 +222,10 @@ Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (
           "expected": 18,
           "found": 16,
           "pct": 88.9,
-          "status": "PASS"
+          "status": "FAIL"
         }
       },
-      "gaps": ["page_097 and page_098 not in KB"]
+      "gaps": ["Missing pages 097, 098 and 142. Two footnotes remain unverified."]
     },
     "L2_series_definition": {
       "score": 100,
@@ -238,14 +250,19 @@ Run Anu Adequacy **after** Anu Research (Stage 1) and **before** Anu Ingestion (
       "status": "PASS",
       "checks": {},
       "gaps": ["No external validation for intermediate accounts T507-T510"]
+    },
+    "L6_data_authenticity": {
+      "status": "BLOCKED",
+      "checks": {},
+      "gaps": ["Authenticity readiness has not been assessed"]
     }
   },
-  "blocking_gaps": [],
+  "blocking_gaps": ["L6 authenticity readiness not yet assessed"],
   "non_blocking_gaps": [
     "BEA SIC-era API gap affects extension only",
     "T507-T510 lack external validation (book-period intermediates)"
   ],
-  "recommendation": "PROCEED - all blocking requirements met",
+  "recommendation": "CANNOT PROCEED - assess L6 and remediate failed completeness checks",
   "remediation_checklist": []
 }
 ```
@@ -324,7 +341,7 @@ When gaps are found, the adequacy report includes a `remediation_checklist`:
 
 Anu Ingestion checks for the adequacy report before starting:
 - If ADEQUATE or better: proceed with ingestion
-- If INSUFFICIENT: warn the agent, suggest remediation first
+- If INSUFFICIENT, resolve the gaps before starting ingestion.
 - If BLOCKED: refuse to start ingestion
 
 ---

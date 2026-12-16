@@ -10,12 +10,36 @@ import os
 import re
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+# certifier repair (anu-review v5.2): the status is ONE labelled enum value, never a
+# substring search across prose, and faithfulness is reported on its own axis.
+STATUS_ENUM = ("CERTIFIED WITH NOTES", "NOT CERTIFIED", "CERTIFIED")  # longest/negative first
+FAITHFULNESS_ACQUISITION_THRESHOLD = 0.50  # D13: EPRs below 50% are flagged for data acquisition
+
+_STATUS_VALUE = r"(CERTIFIED WITH NOTES|NOT CERTIFIED|CERTIFIED)"
+# `| Certification | NOT CERTIFIED |`, `| **Certification Status** | **CERTIFIED** |`,
+# `Certification Status: CERTIFIED WITH NOTES`
+_STATUS_LABELLED = re.compile(
+    r"^\|?\s*\**\s*(?i:Certification(?:\s+Status)?)\s*\**\s*[:|]\s*\**\s*" + _STATUS_VALUE +
+    r"\**(?:\s*\([^)]*\))?\s*\**\s*\|?\s*$"
+)  # label is case-insensitive; the VALUE must be the exact upper-case enum string
+# a line that is nothing but the enum value (legacy bare form), e.g. `NOT CERTIFIED`
+_STATUS_BARE = re.compile(r"^[\s#>*_`-]*" + _STATUS_VALUE + r"[\s*_`.]*$")
+_FAITH_LABELLED = re.compile(
+    r"^\|?\s*\**\s*Faithfulness(?:\s+Score)?\s*\**\s*[:|]\s*\**\s*(\d+(?:\.\d+)?)\s*%"
+)
 
 
 @dataclass
 class EPRValidationResult:
-    """Result of validating a single EPR file."""
+    """Result of validating a single EPR file.
+
+    ``score`` is DOCUMENT COMPLETENESS only (sections and fields present).  The
+    declared faithfulness is a separate axis: see ``faithfulness_score`` and
+    ``faithfulness_flag``.  A 0% faithfulness record is complete as a document and
+    flagged as a data-acquisition gap; it is never "the same" as a 100% record.
+    """
     series_id: str
     file_exists: bool
     agent_understanding: bool
@@ -28,25 +52,58 @@ class EPRValidationResult:
     certification_status: Optional[str]
     score: float
     issues: List[str]
+    faithfulness_flag: Optional[str] = None  # set when faithfulness < 50% (D13 acquisition flag)
+    status_error: Optional[str] = None       # set when the status field is conflicting
+    faithfulness_error: Optional[str] = None  # set when the value is conflicting / out of range
+
+
+def parse_faithfulness(content: str) -> Tuple[Optional[float], Optional[str]]:
+    """Return (fraction 0..1 or None, error or None).  Only labelled fields count."""
+    values = []
+    for raw in content.splitlines():
+        m = _FAITH_LABELLED.match(raw.strip())
+        if m:
+            values.append(float(m.group(1)))
+    if not values:
+        return None, None
+    if len(set(values)) > 1:
+        return None, f"conflicting faithfulness values {sorted(set(values))}"
+    v = values[0]
+    if v < 0 or v > 100:
+        return None, f"faithfulness {v:g}% is outside the 0-100 range"
+    return v / 100.0, None
 
 
 def extract_faithfulness_score(content: str) -> Optional[float]:
-    """Extract faithfulness score from EPR content."""
-    match = re.search(r"Faithfulness.*?(\d{1,3})%", content, re.IGNORECASE)
-    if match:
-        return float(match.group(1)) / 100
-    return None
+    """Extract the declared faithfulness (fraction 0..1) from a labelled field."""
+    return parse_faithfulness(content)[0]
+
+
+def parse_certification_status(content: str) -> Tuple[Optional[str], Optional[str]]:
+    """Return (status or None, error or None).
+
+    Exactly one value of the enum CERTIFIED / CERTIFIED WITH NOTES / NOT CERTIFIED,
+    taken from a labelled field (table row or `Label: value`) or a line consisting
+    solely of the value.  A prose mention never counts.  Conflicting values are
+    rejected, not resolved.
+    """
+    found = []
+    for raw in content.splitlines():
+        line = raw.strip()
+        m = _STATUS_LABELLED.match(line) or _STATUS_BARE.match(line)
+        if m:
+            found.append(m.group(1))
+    if not found:
+        return None, None
+    distinct = sorted(set(found))
+    if len(distinct) > 1:
+        return None, f"conflicting certification status values {distinct}"
+    return distinct[0], None
 
 
 def extract_certification_status(content: str) -> Optional[str]:
-    """Extract certification status from EPR content."""
-    if re.search(r"CERTIFIED WITH NOTES", content, re.IGNORECASE):
-        return "CERTIFIED WITH NOTES"
-    elif re.search(r"CERTIFIED", content, re.IGNORECASE):
-        return "CERTIFIED"
-    elif re.search(r"NOT CERTIFIED", content, re.IGNORECASE):
-        return "NOT CERTIFIED"
-    return None
+    """Extract the certification status as one exact enum value, or None."""
+    return parse_certification_status(content)[0]
 
 
 def validate_epr_file(epr_path: Path) -> EPRValidationResult:
@@ -142,14 +199,27 @@ def validate_epr_file(epr_path: Path) -> EPRValidationResult:
         issues.append("Missing transition analysis")
     
     # Extract scores
-    faithfulness_score = extract_faithfulness_score(content)
-    certification_status = extract_certification_status(content)
-    
-    if faithfulness_score is None:
+    faithfulness_score, faithfulness_error = parse_faithfulness(content)
+    certification_status, status_error = parse_certification_status(content)
+
+    if faithfulness_error:
+        issues.append(f"Invalid faithfulness field: {faithfulness_error}")
+    elif faithfulness_score is None:
         issues.append("No faithfulness score found")
-    if certification_status is None:
+    if status_error:
+        issues.append(f"Invalid certification status: {status_error}")
+    elif certification_status is None:
         issues.append("No certification status found")
-    
+
+    # D13: faithfulness below 50% is flagged for data acquisition, independently of
+    # how complete the document is.
+    faithfulness_flag = None
+    if faithfulness_score is not None and faithfulness_score < FAITHFULNESS_ACQUISITION_THRESHOLD:
+        faithfulness_flag = (
+            f"faithfulness {faithfulness_score:.0%} < 50%: flag for data acquisition (D13)"
+        )
+        issues.append(f"FLAG: {faithfulness_flag}")
+
     # Calculate score (weighted)
     score_items = [
         (agent_understanding, 0.15),
@@ -175,7 +245,10 @@ def validate_epr_file(epr_path: Path) -> EPRValidationResult:
         faithfulness_score=faithfulness_score,
         certification_status=certification_status,
         score=score,
-        issues=issues
+        issues=issues,
+        faithfulness_flag=faithfulness_flag,
+        status_error=status_error,
+        faithfulness_error=faithfulness_error,
     )
 
 
@@ -231,8 +304,10 @@ def format_epr_report(results: List[EPRValidationResult]) -> str:
     
     for r in results:
         check = lambda x: "✓" if x else "✗"
-        faith = f"{r.faithfulness_score:.0%}" if r.faithfulness_score else "N/A"
-        status = r.certification_status[:4] if r.certification_status else "N/A"
+        faith = f"{r.faithfulness_score:.0%}" if r.faithfulness_score is not None else "N/A"
+        if r.faithfulness_flag:
+            faith += " (FLAG)"
+        status = r.certification_status if r.certification_status else "N/A"
         lines.append(
             f"| {r.series_id} | {check(r.file_exists)} | {check(r.agent_understanding)} | "
             f"{check(r.book_context)} | {check(r.original_methodology)} | "

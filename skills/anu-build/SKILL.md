@@ -4,11 +4,23 @@ version: "1.3"
 description: Master orchestrator that drives every Anu Framework skill through a methodical 9-stage pipeline (Stage 0 Inventory through Stage 8 Distribution) with computed construction order, mandatory gates, and a 4-file documentation cascade. Replaces anu-rebuild and anu-pipeline. Canonical CLI implementation at `skills/anu-build/build.py` (project-agnostic, `--project <path>`, stdlib-only, helpers in `lib/`). The CLI plans, tracks and gates a build; the stage work itself is done by an agent invoking the individual skills.
 when-to-use: Build, rebuild, or resume any Anu Framework data-construction project
 search-hints: build pipeline orchestrate rebuild resume stage gate cascade
-argument-hint: [command] [options]
+argument-hint: "[command] [options]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 requires: anu-research, anu-adequacy, anu-ingestion, anu-extension, anu-replicator, anu-chopped, anu-extenbook, anu-visualize, anu-review, anu-docs, anu-variant, anu-ledger, anu-architecture, anu-publish, anu-drive, anu-archive, anu-doctor, anu-scaffold
 part-of: Anu Framework v12.3
 ---
+
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Review scores 12 dimensions and applies the D13 and D14 gates. Keep the approved registry baseline and its evidence when comparing or adopting a new variant.
 
 # Anu Build v1.3
 
@@ -53,7 +65,7 @@ Stage 8:  DISTRIBUTION     -> three sibling channels:
   Stage 8c: ARCHIVE        -> anu-archive (audit-grade transparency package)
 
 FLOATING (invoke at any stage):
-  anu-review               -> Quality audit (14 dimensions + D13/D14 gates)
+  anu-review               -> Quality audit (12 weighted dimensions + D13/D14 gates)
   anu-docs                 -> Per-series documentation (T1/T2/T3 tiers)
   anu-variant              -> Methodology variant tracking
 
@@ -340,14 +352,14 @@ also ship a thin local shim that hard-codes its own `--project` value.
 
 ## Data Repository Integration
 
-Stage 0 (Inventory) walks `inputs/data-repository/` and records every checkout. Stage 8 (Distribution) runs `/data-validate --strict` — pipeline fails if any data-repository checkout drift detected. Other stages do not modify data-repository checkouts.
+Stage 0 (Inventory) walks `Inputs/data-repository/` and records every checkout. Stage 8 (Distribution) runs `/data-validate --strict` — pipeline fails if any data-repository checkout drift detected. Other stages do not modify data-repository checkouts.
 
 ## Version History
 
 - **v1.0** (May 2026) — Initial release. Consolidates anu-rebuild v1.1 and anu-pipeline v3.2 into a single orchestrator. 9-stage pipeline with computed construction order. 4-file documentation cascade. LLM read-order protocol. Part of Anu Framework v12.0.
 - **v1.1** (May 2026) — Added canonical project directory layout with all standard paths relative to `Technical/`. Added relative path convention requirement (no absolute paths). Documented `SUBSERIES_METADATA.json` as canonical name (replaces `SUBSOURCE_METADATA`). Added shared loader convention (`shared_*_loader.py` exempt from LPV triad).
 - **v1.3** (June 2026) — Anu Framework v12.2 web-readiness release: registered the Anu Explainer (anu-docs v3.0) in the cascade — explainers are REQUIRED before a Stage 8a `web`-profile publish (DOC11 gate). Headline/matrix/overview version stamps re-synced.
-- **v1.2** (May 2026) — Promoted a reference project's per-project `build.py` into a project-agnostic orchestrator at `skills/anu-build/build.py` taking `--project <path>`. Resolves all per-project paths from `<project>/Technical/`. Importable surface (`status`, `advance`, `validate`, `chopped`, `extenbooks`, `ledger`, `viz`, `review`, `main`, `BuildContext`, `resolve_context`). The reference project's `Technical/build.py` is now a thin shim that injects `default_project` so per-project UX is unchanged. Other Anu v12.0+ projects can adopt the same shim pattern (5 lines) or invoke `anu_build.py` directly.
+- **v1.2** (May 2026) — Promoted a reference project's per-project `build.py` into a project-agnostic orchestrator at `skills/anu-build/build.py` taking `--project <path>`. Resolves all per-project paths from `<project>/Technical/`. Importable surface (`status`, `advance`, `validate`, `chopped`, `extenbooks`, `ledger`, `viz`, `review`, `main`, `BuildContext`, `resolve_context`). The reference project's local wrapper is now a thin shim that injects `default_project` so per-project UX is unchanged. Other Anu v12.0+ projects can adopt the same shim pattern (5 lines) or invoke `anu_build.py` directly.
 
 ---
 

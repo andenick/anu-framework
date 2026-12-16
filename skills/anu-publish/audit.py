@@ -90,10 +90,11 @@ DETECTOR_CONFIG_FILENAME = ".anu_detector_config.json"
 # ones too: a shipped document that points at `<workspace>/shared/notes.md` names a
 # tree the reader does not have and cannot get.
 #
-# A *path-like* token is one of the configured root directory names followed by
-# '/', with EITHER a second path segment OR a file extension — so prose ("the
-# Inputs/ folder", "see Technical/") does not false-positive while a real
-# reference (<workspace>/shared/notes.md, <workspace>/x/data.csv) is caught.
+# WorkspacePaths checks both separator styles and arbitrary descendants.
+# Bare root names in prose are not paths to artifacts. Only documented,
+# complete tokens in this framework's own source can be public schema.
+# All project exports, other files and explicit severity overrides retain
+# the general path check. JSON preserves recognized tokens for review.
 #
 # Two default tiers, because the roots are not equally private:
 #   * PATH_ROOTS_FAIL  — trees that exist only inside an authoring workspace.
@@ -107,7 +108,7 @@ PATH_ROOTS_WARN = ("Technical", "Inputs", "Outputs")
 
 
 def path_leak_regex(roots: tuple[str, ...] | list[str]) -> re.Pattern:
-    """Compile the relative-workspace-path detector for a set of root names."""
+    """Legacy pattern retained for compatibility. Unsuitable for replacement."""
     alts = "|".join(re.escape(r) for r in roots if r)
     return re.compile(
         r"(?<![\w./\\-])(?:" + alts + r")/"
@@ -115,6 +116,166 @@ def path_leak_regex(roots: tuple[str, ...] | list[str]) -> re.Pattern:
 
 
 # ---------------------------------------------------------------------------
+
+# The framework's public path language. Match complete tokens, with closed
+# segments for each kind of artifact. An actual project name, an extra segment,
+# a different extension or a private file under a public directory must fail.
+# Never infer this language from the tree or a list of audit findings.
+_SERIES = r"(?:S(?:[0-9]{3}|\#{3}|\{NNN\})|\{sid\}|\*)"
+_FIGURE = r"(?:Fig(?:[0-9]+\.[0-9]+|\#\.\#|N\.M|\{N\.M\})|\*)"
+_PREDECESSOR = r"<(?:pred|predecessor(?:-name)?)>"
+_REPLICATOR = rf"""
+    ANU_REPLICATOR(?:/(?:
+        config/(?:api_keys\.env|series_registry\.json)
+        |docs/DECISION_LOG\.md
+        |scripts/(?:loading/|processing/P\#\#_\*\.py|utils/(?:ledger_generator\.py)?)
+        |data/(?:raw-data/api/|final-data/(?:
+            chopped/|extenbooks/(?:{_SERIES}_extenbook\.xlsx)?
+            |series/(?:{_SERIES}_final\.csv)?|figures/{_FIGURE}\.csv
+            |logs/(?:VALIDATION|EXTENSION)_LOG\.json|reports/ANU_LEDGER\.json
+            |shiny/chapter_NN\.csv|[A-Z]{{2}}[0-9]{{2}}_variant_comparison\.csv
+        )?)
+    )?)?
+"""
+_PROJECT_LAYOUT = re.compile(rf"""
+    Technical/(?:
+        (?:series_registry|ANU_LEDGER|PIPELINE_STATE|VARIANT_REGISTRY)\.json
+        |PROJECT_INDEX\.md|(?:AnuArchitecture|AnuData)(?:/(?:series_registry\.json)?)?
+        |(?:ShinyApp|AnuShinyApp)/?|ANU_VIZ/|reference-replicator/
+        |Build/(?:(?:ANU_BUILD_MANIFEST|SUBSERIES_PLAN)\.json|BUILD_NARRATIVE\.md|STEP_LOG\.jsonl)?
+        |Handoffs/(?:CURRENT_STATUS|HANDOFF_(?:YYYYMMDD_HHMMSS|\*))\.md
+        |Reviews/(?:\*\*)?|Knowledge_Base/(?:tables/|equations/|text/(?:page_NNN_\*\.md)?)
+        |docs/(?:
+            DIVERGENCE_REGISTER\.json
+            |series/(?:{_SERIES}_(?:DPR|EPR|DECOMPOSITION)\.md)?
+            |figures/(?:{_FIGURE}_FPR\.md)?
+            |chapters/(?:CH(?:[0-9]+|\{{N\}})_ADEQUACY_REPORT\.json)?
+            |variants/(?:V(?:\#{{3}}|-[A-Z]{{2}}[0-9]{{2}}-[A-Z]{{3}})_VPR\.md)?
+        )
+        |research/(?:(?:{_SERIES}|<new_id>)_research\.json)?
+        |absorbed/(?:ABSORPTION_REPORT\.md|chapter_\#\#_absorbed(?:\.csv|_REPORT\.md))
+        |chopped/(?:<old_id>\.csv)?|extenbooks/(?:<old_id>\.xlsx)?
+        |code/L[0-9]{{2}}_<old_id>\.py|data/vintages/
+        |<module>|studies/<study>
+        |{_REPLICATOR}
+    )
+    |Inputs/(?:
+        <chopped-tables-dir>/\$\{{CHOPPED_FILE\}}
+        |ExternalSources/|API/(?:(?:FRED|BEA)/|\[SOURCE\]/(?:\[file\]\.csv)?)?
+        |Salvaged(?:/(?:\.read_only|{_PREDECESSOR}/(?:
+            series_registry\.json|research/(?:(?:\*|<old_id>_research)\.json)?
+            |docs/series/|data/final/|MIGRATION/
+        )?)?)?
+        |{_PREDECESSOR}/|(?:<Repository>|<data-repository>|data-repository)/(?:\[SOURCE\]/(?:PROVENANCE\.md)?)?
+        |data-repository/PACKAGES/python/loader\.py|\{{DATA_REPOSITORY_DIRNAME\}}/
+        |\[ChoppedSource\]/ch\#\#/(?:\*\.csv)?
+    )
+    |outputs/(?:analysis/|deliverables/|validation/(?:(?:V[0-9]{{2}}_S[0-9]{{3}}|\*)\.json)?)
+    |code/outputs/O[0-9]{{2}}_chopped_csv\.py
+    |Outputs/(?:
+        (?:Publish|Drive|Archive|\{{channel\}}|<bundle>)/
+        |<viz-app>/data/<absorbed-source>/(?:chapter_\$\{{CHAPTER\}}_data|extended/\$\{{SERIES_ID\}}_extended)\.csv
+        |YYYY\.MM\.DD[ ]Description/
+        |\*_Web_v\*
+        |(?:<project>|\{{(?:Project|PROJECT|project_name|ProjectName)\}})
+         _(?:Web|Archive|Drive|Publish)_v(?:X\.Y\.Z|\{{VERSION\}}|\{{version\}}|1\.0|\*)(?:/|\.zip)?
+    )
+""", re.VERBOSE)
+
+# Bash brace lists are checked one leaf at a time. No arbitrary command
+# expansion, variable substitution or traversal is permitted.
+_BRACE_DIRS = {
+    "Technical/": {"code", "data", "docs", "schemas"},
+    "Technical/code/": {"S00_setup", "L01_loaders", "P02_processors", "V03_validators",
+                        "M04_manual", "O06_output", "E_exploration"},
+    "Technical/code/lib/": {"data", "transforms", "validation", "io"},
+    "Technical/data/": {"raw", "intermediate", "final", "user-inputs", "source"},
+}
+
+
+def is_layout_token(token: str) -> bool:
+    """Recognize a complete project-relative reference in framework source."""
+    if _PROJECT_LAYOUT.fullmatch(token):
+        return True
+    brace = re.fullmatch(r"(Technical/(?:[a-z]+/)*)\{([A-Za-z0-9_,-]+)\}/?", token)
+    return bool(brace and set(brace[2].split(",")) <= _BRACE_DIRS.get(brace[1], set()))
+
+
+# Start at the detected root. An optional placeholder must itself begin at
+# a boundary. Never shorten a token at a punctuation mark inside a filename.
+_PREFIX = re.compile(r"(?:<project>|<P>|\{(?:project|Project|name)\}|code)/$")
+_QUOTE = {"`": "`", '"': '"', "'": "'", "(": ")"}
+_END = re.compile(r"""(?:[)\]}]*[.,;:]?|\*\*|\.\\n",)(?=\s|$)""")
+
+
+def _layout_reference(line: str, start: int) -> str | None:
+    """Return a complete, delimited schema reference or reject it."""
+    before = line[:start]
+    prefix = _PREFIX.search(before)
+    token_start = prefix.start() if prefix else start
+    left = line[:token_start]
+    opening = left[-1:]
+    if opening in _QUOTE:
+        outer = left[:-1]
+        # A quote can open an argument, list item or Markdown code span.
+        # A name abutting the opener or placeholder is a private prefix.
+        if outer.endswith('f') and opening == '"':
+            outer = outer[:-1]
+        if outer and not outer[-1].isspace() and outer[-1] not in "([":
+            return None
+        end = line.find(_QUOTE[opening], start)
+        if end < 0 or not _END.match(line, end + 1):
+            return None
+    else:
+        if left and not left[-1].isspace():
+            return None
+        # For unquoted shell arguments and prose, whitespace separates
+        # tokens. The date template is the single layout with a space.
+        tail = start + len("Outputs/YYYY.MM.DD Description/") if line.startswith(
+            "Outputs/YYYY.MM.DD Description/", start) else start
+        sep = re.search(r"\s", line[tail:])
+        end = tail + sep.start() if sep else len(line)
+        if line[end - 1] in ".,;":
+            end -= 1
+    token = line[token_start if prefix and prefix[0] == "code/" else start:end]
+    return token if is_layout_token(token) else None
+
+
+class WorkspacePaths:
+    """Scan each occurrence. Unknown paths are findings in every context."""
+
+    def __init__(self, roots: list[str], framework: bool) -> None:
+        self.allow_layout = framework
+        self.root = re.compile(
+            r"(?<![\w-])(?:" + "|".join(map(re.escape, roots)) +
+            r""")[/\\](?!$|\s|[`"'(),;](?:[\])},.;:]*)(?:\s|$))""",
+            re.IGNORECASE,
+        )
+
+    def search(self, line: str, recognized: list[str] | None = None) -> re.Match | None:
+        """Return the first private occurrence, recording public tokens separately."""
+        for hit in self.root.finditer(line):
+            if recognized is None or not self.allow_layout:
+                return hit
+            token = _layout_reference(line, hit.start())
+            if token is None:
+                return hit
+            recognized.append(token)
+        return None
+
+
+
+
+def framework_source(root: Path, rel: str) -> bool:
+    """Restrict public schema semantics to this checkout's own source roles."""
+    if root != Path(__file__).resolve().parents[2] or not (root / "tools/audit_publish.py").is_file():
+        return False
+    return bool(re.fullmatch(
+        r"docs/[^/]+\.md|examples/[^/]+/(?:README\.md|code/[^/]+/[^/]+\.py)|skills/anu-[a-z-]+/(?:SKILL\.md|templates/[^/]+|(?:scripts/|lib/)?[^/]+\.py)",
+        rel,
+    ))
+
+
 # Built-in detector group 2 — internal process jargon.
 #
 # Process names and authoring-agent identifiers are meaningless outside the
@@ -130,9 +291,10 @@ DEFAULT_JARGON_TOKENS = ["HDARP", "SPHDARP"]
 AGENT_ID_RE = re.compile(r"\b(?:opus|sonnet|haiku)-subagent[\w\-]*"
                          r"|\b[\w\-]*-?fanout\b"
                          r"|\bsubagent[_\-]?id\b")
+PIPELINE_STAGE = r"Pipeline[ \t]+stage"
 PIPELINE_JARGON_RES = [
     (re.compile(r"\*\*Phase\*\*:\s*\d"), "pipeline phase marker"),
-    (re.compile(r"\bPipeline stage\b"), "pipeline-stage jargon"),
+    (re.compile(rf"\b{PIPELINE_STAGE}\b"), "pipeline-stage jargon"),
     (re.compile(r"\bPhase \d+\s+adequacy\b"), "phase/adequacy jargon"),
 ]
 
@@ -161,6 +323,13 @@ SELF_TEST_MUST_FLAG = [
     r"share = \\fileserver\team\data",
     "maintainer: someone@example.org",
     "see <workspace>/shared/handover.md for the rest",
+    "Technical/series_registry.json",
+    "Technical/series_registry.json and <workspace>/hidden/file.txt",
+    "Technical/example.json",
+    "<workspace>/hidden/notes.txt",
+    "<workspace>/private/data.csv",
+    "Inputs/private/readme.txt",
+    "Outputs/personal/report.csv",
     "extracted with the HDARP reading protocol",
     "authored by opus-subagent-07",
     "<!-- kb: internal note -->",
@@ -173,6 +342,43 @@ SELF_TEST_MUST_NOT_FLAG = [
     "    except Exception as e:",
     "the Inputs/ folder is read-only",
 ]
+
+
+# Adversarial paths for the scrubber tests, kept with the other detector fixtures.
+SCRUB_REGISTRY = "Technical/series_registry.json"
+SCRUB_MUST_REFUSE = (
+    'Technical/Build/(private).json',
+    'Technical/series_registry.json(secret).bak',
+    'Inputs/API/FRED/(new).csv',
+    "Outputs/Drive/'private'.csv",
+    'Secret{project}/Technical/series_registry.json',
+    '`Technical/docs/series/S001_DPR.md (copy).txt`',
+    '"Technical/Build/ hidden.txt"',
+    'Technical/Build/`private`.csv',
+    '(Technical/Build/ hidden.txt)',
+    'teCHnical/series_registry.json',
+    'INpUtS\\API\\private.csv',
+    'Outputs/Drive/secret.json',
+    '<workspace>/private/draft.md',
+    'sALvagedinputs/private.txt',
+    '<workspace>/private/draft.md',
+    'Technical/(private).json',
+    'Inputs/`private`.json',
+    'Technical/"private".json',
+    '`Technical/series_registry.json`(secret).bak',
+    'Technical/series_registry.json`',
+    '`Technical/series_registry.json',
+    '"Technical/series_registry.json`',
+    'secret`Technical/series_registry.json`',
+    'Secret<project>/Technical/series_registry.json',
+    'secret/{project}/Technical/series_registry.json',
+    '{project}/Technical/docs/series/../private.md',
+    'Technical/Build/!hidden',
+    'Technical/Build/?v=private',
+    'Technical/Build/;private',
+    'Outputs/Drive/`private`.csv',
+    'Technical/docs/series/S001_DPR.md/temp.dat',
+)
 
 
 class PatternConfigError(RuntimeError):
@@ -190,6 +396,8 @@ def _compile_entries(entries: object, source: Path, key: str
         if not isinstance(entry, dict) or "pattern" not in entry:
             raise PatternConfigError(
                 f"{source}: {key}[{i}] must be an object with a 'pattern' key")
+        if not isinstance(entry["pattern"], str) or not isinstance(entry.get("label", ""), str):
+            raise PatternConfigError(f"{source}: {key}[{i}] needs a string regex and label")
         label = entry.get("label") or entry["pattern"]
         try:
             out.append((re.compile(entry["pattern"]), label))
@@ -214,10 +422,10 @@ def load_scrub_patterns(project_root: Path, overlay: Path | None = None
                         ) -> tuple[list, list, list[str]]:
     """Return (fail_patterns, warn_patterns, sources).
 
-    The shipped neutral defaults are always loaded. Organization-specific
-    overlays are merged ON TOP of them, never in place of them, so a missing or
-    mistyped overlay path degrades to "fewer patterns", never to "no patterns" —
-    and an empty effective deny-list raises instead of reporting CLEAN.
+    Shipped defaults always apply. Overlays are additive. An explicitly
+    configured file must exist, including an environment override.
+    A missing implicit project overlay is normal. An empty effective
+    deny-list is an error.
     """
     if not DEFAULT_PATTERN_FILE.exists():
         raise PatternConfigError(
@@ -231,6 +439,8 @@ def load_scrub_patterns(project_root: Path, overlay: Path | None = None
         candidates.append(overlay)
     env_overlay = os.environ.get(OVERLAY_ENV_VAR)
     if env_overlay:
+        if not Path(env_overlay).is_file():
+            raise PatternConfigError("configured scrub overlay unavailable")
         candidates.append(Path(env_overlay))
     candidates.append(project_root / OVERLAY_FILENAME)
 
@@ -280,7 +490,7 @@ def load_detector_config(project_root: Path, path: str | None) -> dict:
 
 def build_active_groups(fail_patterns: list, warn_patterns: list,
                         cfg: dict) -> list[tuple]:
-    """Return an ordered [(regex, name, severity, md_only), ...] scan list.
+    """Return an ordered [(matcher, name, severity, md_only), ...] scan list.
 
     FAIL groups are ordered before WARN so the higher severity is reported
     first for a line matched by both. `md_only` restricts a detector to .md
@@ -302,7 +512,7 @@ def build_active_groups(fail_patterns: list, warn_patterns: list,
         for roots, sev in tiers:
             roots = [r for r in roots if r]
             if roots:
-                groups.append((path_leak_regex(roots),
+                groups.append((WorkspacePaths(roots, sev == "WARN" and cfg["path_sev"] == "auto"),
                                "relative workspace path", sev, False))
 
     # --- internal process jargon --------------------------------------------
@@ -340,6 +550,29 @@ def self_test(groups: list[tuple]) -> int:
         hit = next((name for pat, name, _s, _m in groups if pat.search(line)), None)
         if hit:
             problems.append(f"FALSE POSITIVE [{hit}]: {line!r}")
+    # These probes exercise both contexts and the complete-token boundary.
+    public = "Technical/docs/series/S982_DPR.md"
+    layout = WorkspacePaths(list(PATH_ROOTS_WARN), True)
+    if layout.search(public, []) or not layout.search(public):
+        problems.append("framework layout and published project must differ")
+    private = [
+        "Technical/example.json", "Inputs/Salvaged/private/research/x.json",
+        "Technical/docs/series/S999_DPR.md.bak", "Technical/docs/series/private.md",
+        "Technical/docs/series/../private.csv", "Technical/code/{L01_loaders,secret}",
+        r"Technical\local\private.txt", "Outputs/Archive/secret.csv",
+        "private/Technical/series_registry.json", "Technical/Build/pending/",
+        "Technical/docs/series/S900_DPR.md#secret",
+        "Technical/Build/(private).json", "Technical/series_registry.json(secret).bak",
+        "Inputs/API/FRED/(new).csv", "Outputs/Drive/'private'.csv",
+        "Technical/Build/`private`.csv", "Secret{project}/Technical/series_registry.json",
+        "`Technical/docs/series/S001_DPR.md (copy).txt`", '"Technical/Build/ hidden.txt"',
+        "`Technical/Build/`.bak", "`Technical/Build/", "Technical/Build/`",
+        "technical/private/notes.md", "InPUTs/API/secret.csv", r"oUtPuTs\Drive\notes.txt",
+    ]
+    for bad in private:
+        for line in (bad, f"{public} {bad}", f"{bad} {public}"):
+            if not layout.search(line, []):
+                problems.append(f"Unrecognized path accepted: {line!r}")
     if problems:
         print("    [anu-publish audit] SELF-TEST FAILED — the deny-list is not "
               "behaving as specified:")
@@ -348,7 +581,7 @@ def self_test(groups: list[tuple]) -> int:
         return 1
     print(f"    [anu-publish audit] SELF-TEST PASSED — {len(groups)} "
           f"detector(s) armed; {len(SELF_TEST_MUST_FLAG)} positive and "
-          f"{len(SELF_TEST_MUST_NOT_FLAG)} negative fixtures behave correctly.")
+          f"{len(SELF_TEST_MUST_NOT_FLAG)} negative fixtures plus layout checks behave correctly.")
     return 0
 
 
@@ -393,7 +626,7 @@ def is_ignored(rel_path: str, patterns: list[str]) -> bool:
     return False
 
 
-def scan_file(path: Path, groups: list[tuple]) -> list[tuple[int, str, str, str]]:
+def scan_file(path: Path, groups: list[tuple], layout: list | None = None) -> list[tuple[int, str, str, str]]:
     """Return [(line_no, severity, pattern_name, line_content_trimmed), ...].
 
     Every DISTINCT detector that matches a line is reported, not just the
@@ -414,7 +647,14 @@ def scan_file(path: Path, groups: list[tuple]) -> list[tuple[int, str, str, str]
                 continue
             if name in seen_names:
                 continue
-            if pat.search(line):
+            if isinstance(pat, WorkspacePaths):
+                tokens: list[str] = []
+                match = pat.search(line, tokens if layout is not None else None)
+                if layout is not None:
+                    layout.extend({"line": lineno, "token": t} for t in tokens)
+            else:
+                match = pat.search(line)
+            if match:
                 findings.append((lineno, sev, name, line.strip()[:120]))
                 seen_names.add(name)
     return findings
@@ -424,7 +664,7 @@ TEXT_EXTENSIONS = {
     ".md", ".py", ".json", ".csv", ".tex", ".yaml", ".yml", ".cff",
     ".toml", ".txt", ".cfg", ".ini", ".html", ".rst",
     # v2.2 gate fix: run/build outputs are text and DID carry real leaks
-    ".out", ".log",
+    ".out", ".log", ".tmpl", ".template", ".j2", ".example",
 }
 
 
@@ -457,6 +697,7 @@ def run(project_root: Path, strict: bool, report_format: str,
         groups: list[tuple], sources: list[str]) -> int:
     patterns = load_ignore_patterns(project_root)
     total_scanned = 0
+    layout_by_file = {}
     findings_by_file: dict[str, list] = {}
 
     for path in project_root.rglob("*"):
@@ -465,10 +706,13 @@ def run(project_root: Path, strict: bool, report_format: str,
         rel = path.relative_to(project_root).as_posix()
         if is_ignored(rel, patterns):
             continue
-        if path.suffix not in TEXT_EXTENSIONS:
+        if path.suffix.lower() not in TEXT_EXTENSIONS:
             continue
         total_scanned += 1
-        f = scan_file(path, groups)
+        layout = [] if framework_source(project_root, rel) else None
+        f = scan_file(path, groups, layout)
+        if layout:
+            layout_by_file[rel] = layout
         if f:
             findings_by_file[rel] = f
 
@@ -486,6 +730,7 @@ def run(project_root: Path, strict: bool, report_format: str,
             "pattern_sources": sources,
             "patterns_armed": len(groups),
             "files_scanned": total_scanned,
+            "public_layout": layout_by_file,
             "files_with_findings": len(findings_by_file),
             "fail_count": n_fail,
             "warn_count": n_warn,
@@ -503,6 +748,10 @@ def run(project_root: Path, strict: bool, report_format: str,
               f"{n_fail_detectors} FAIL + {n_warn_detectors} WARN detector(s) "
               f"from {len(sources)} source(s): {', '.join(sources)}")
         print(f"    [anu-publish audit] Scanned {total_scanned} text files (excluding .publish_ignore)")
+        if layout_by_file:
+            count = sum(map(len, layout_by_file.values()))
+            print(f"    [anu-publish audit] {count} public project-layout references "
+                  "(see --report json for tokens and line numbers).")
         if not findings_by_file and not folder_findings:
             print(f"    [anu-publish audit] CLEAN — zero internal references in public-eligible files.")
         else:

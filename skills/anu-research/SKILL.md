@@ -10,6 +10,18 @@ requires: none
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Both compact and full verbatim_quote entries must satisfy the original-source and independent-verifier quote contract. Compact content is not a quotation merely because it exists. SID migration changes structured identifiers only; preserve quotation/source bytes and reverify any changed evidence. Pipeline-derived values cannot serve as independent anchors. Research-only work may precede adequacy; construction may not bypass its gate.
+
 # Anu Research v3.0
 
 Systematically find **every possible quote, reference, footnote, methodology description, and piece of information** relevant to constructing a particular data series. Store as structured JSON associated with each series ID. This research dossier is the foundation for all downstream outputs.
@@ -500,3 +512,9 @@ For each predecessor research JSON in the cohort's scope:
 ---
 
 *Part of the Anu Framework v12.3 — Comprehensive Data Construction Framework*
+
+## Quote validation
+
+Run `python skills/anu-research/scripts/validate_research_quotes.py <file-or-directory> [...]` from the framework checkout. Each requested directory must contain research files. Exit 0 means the structural contract passed, 1 means a failed input or entry, and 2 means missing arguments.
+
+A `quote` contains verbatim source wording. Put paraphrase and inference in `paraphrase` or `content`. `confidence: exact_quote` requires nonempty quoted text. A `verbatim_check: true` claim requires `verifier`, a source `locator`, and `checked_utc` in ISO-8601 UTC. Agent digests, summaries and syntheses cannot supply quotations. These checks establish structure; source accuracy and verifier independence require separate evidence.

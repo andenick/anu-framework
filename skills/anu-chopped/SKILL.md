@@ -10,6 +10,18 @@ requires: anu-replicator
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+V4 uses ^(S|D|XS|CS)\d{3,4}(-[A-Za-z0-9][A-Za-z0-9_]*)*$ (with the documented S017 exception). validate_chopped.py implements V1–V7 and V14 only; V8–V13 require separate catalog/metadata assessment. Require V14 in acceptance. V11 raw/reindexed pairing applies only to direct level extensions: ratios/rates/derived formulas extend components and must not acquire a reindexed -F ratio. Role semantics come from registry fields. Robin provenance belongs in subsource metadata, never the wide ID row. Long form has its own header and must not skip it.
+
 # Anu Chopped v3.0
 
 The machine-readable CSV format for the Anu Framework. Formalizes the 3-row structure (metadata, headers, data) as a universal standard for data construction projects. **Two layouts are valid** — wide-form and long-form — and each project declares which one it uses.
@@ -125,7 +137,7 @@ Row 1 is **auto-generated from `series_registry.json`** by the Chopped writer. F
 | Filename | V8 | Filename follows convention (warning only, not blocking) |
 | Final series | V9 | At least one column has base series ID (S###) without suffix (warning for wide_table format) |
 | Subsource metadata | V10 | Every column ID in this Chopped CSV has a matching entry in the project's `SUBSOURCE_METADATA.json` |
-| Extension columns | V11 | Every extended series must have both `-EXT` (raw) and `-F` (re-indexed) columns in the chopped CSV |
+| Extension columns | V11 | Every directly observed level extension must have both `-EXT` (raw) and `-F` (re-indexed) columns in the chopped CSV |
 | CS column naming | V12 | CS columns must match the `CS\d{3}-(N\d?\|D\d?)` pattern |
 | CS metadata | V13 | Each CS column must have a subsource metadata entry with `is_component: true` |
 

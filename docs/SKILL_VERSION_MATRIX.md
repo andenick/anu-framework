@@ -30,7 +30,7 @@ below.
 | 10 | anu-publish | 2.3 | Current | 8a - DISTRIBUTION | anu-replicator, anu-chopped | GitHub replication channel |
 | 11 | anu-drive | 2.0 | Current | 8b - DISTRIBUTION | anu-replicator, anu-chopped, anu-extenbook | Google Drive consumer channel |
 | 12 | anu-archive | 2.0 | Current | 8c - DISTRIBUTION | anu-replicator, anu-publish, anu-drive | Audit-grade transparency channel |
-| 13 | anu-review | 5.1 | Current | Floating | none | Quality audit (14 dimensions + D13/D14 gates) |
+| 13 | anu-review | 5.2 | Current | Floating | none | Quality audit (14 dimensions + D13/D14 gates) |
 | 14 | anu-docs | 3.0 | Current | Floating | anu-research, anu-ingestion | Per-series documentation (T1/T2/T3 tiers) + the Anu Explainer |
 | 15 | anu-variant | 2.0 | Current | Floating | none | Methodology variant tracking (VPRs) |
 | 16 | anu-ledger | 3.0 | Current | Infrastructure | anu-ingestion | Artifact inventory + per-series stage tracking |

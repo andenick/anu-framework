@@ -10,6 +10,18 @@ requires: anu-replicator, anu-chopped, anu-extenbook
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+The Drive master CSV names/IDs/units dialect is distinct from two-header Chopped. Missing eligible final CSVs fail package completeness, even if a currency note is emitted. Workbook shape is four required sheets plus optional Validation. Local generation records prepared, never shipped.
+
 # Anu Drive v2.0
 
 ## Overview
@@ -1015,7 +1027,7 @@ Output: `DRIVE_VALIDATION_REPORT.md` with PASS/WARN/FAIL per rule.
 |-------------|---------|-----------------|
 | `STEP_LOG.jsonl` | Every action (generate, validate, update, manifest) | `{action, project, version, timestamp, gate_result, validation_results}` |
 | `NARRATIVE.md` | Every action | Human-readable summary of generation results, series that were not shipped, and validation status |
-| `ANU_LEDGER.json` | Stage 8b completion | Patch: `drive_coverage` updated; the package is marked as shipped, with version and series count |
+| `ANU_LEDGER.json` | Stage 8b completion | Patch: `drive_coverage` updated; record the prepared version and series count. Record delivery separately when confirmed |
 | `PIPELINE_STATE.json` | Generate/validate completion | `stage_8b_drive` block updated with gate result, version, and artifact path |
 
 ---

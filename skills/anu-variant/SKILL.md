@@ -10,6 +10,18 @@ requires: none
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Registry/provenance/calculator/output prerequisites are required for run/validate even where registration itself needs fewer inputs. A V-prefixed ID produces one V prefix in its VPR path. Typed fields retain int/bool types. A computed CSV or benchmark table alone does not earn validation: record the independent benchmark, declared tolerance, actual comparison and verdict; missing benchmark remains an explicit assurance limit. Do not invent tolerances. Preserve one baseline per metric.
+
 # Anu Variant v2.0
 
 ## Overview
@@ -90,16 +102,16 @@ Further inputs are consumed once tracking is under way:
 > `validate_variant.py`, `generate_comparison.py`, and
 > `vintage_downloader.py`. Invoke them by their real path, e.g.
 > `python $ANU_FRAMEWORK/skills/anu-variant/scripts/validate_variant.py`.
-> Only `vintage_downloader.py` needs a third-party package (`requests`) and
-> a `FRED_API_KEY`; the other three are stdlib-only. What each script must
+> Install pandas and NumPy for the comparison script. ALFRED downloads
+> require requests and a `FRED_API_KEY`. What each script must
 > do is the contract this SKILL.md defines — a project may substitute its
 > own implementation, but the shipped ones are the reference.
 
 ### Step 1: Initialize Variant Tracking
 
 ```bash
-python variant_registry.py init --project "[project_name]" \
-    --registry-path Technical/VARIANT_REGISTRY.json
+python "$ANU_FRAMEWORK/skills/anu-variant/scripts/variant_registry.py" init --project "[project_name]" \
+    --path Technical/VARIANT_REGISTRY.json
 ```
 
 ### Step 2: Define Variant ID
@@ -115,11 +127,11 @@ Example: `V-SW01-BAS` for Net Social Wage, baseline method.
 ### Step 3: Register Variant
 
 ```bash
-python variant_registry.py register \
+python "$ANU_FRAMEWORK/skills/anu-variant/scripts/variant_registry.py" register \
+    --path Technical/VARIANT_REGISTRY.json \
     --id V-SW01-BAS \
     --name "Net Social Wage - Baseline" \
-    --domain SW --metric SW01 --method BAS \
-    --baseline true \
+    --baseline \
     --config '{"include_indirect_taxes": true, "defense_share": 0.40}'
 ```
 
@@ -135,7 +147,7 @@ Fill all sections: methodology, parameters, formulas, data sources, benchmarks.
 
 ### Step 5: Compute Variant
 
-Run the calculator for this variant and record output paths:
+Use your project's calculator and record its output paths. This example assumes the project supplies `calculate_nsw.py`.
 
 ```bash
 python calculate_nsw.py --variant bas
@@ -144,20 +156,20 @@ python calculate_nsw.py --variant bas
 ### Step 6: Validate Against Benchmarks
 
 ```bash
-python validate_variant.py --id V-SW01-BAS --registry Technical/VARIANT_REGISTRY.json
+python "$ANU_FRAMEWORK/skills/anu-variant/scripts/validate_variant.py" --project-root . --id V-SW01-BAS --registry Technical/VARIANT_REGISTRY.json
 ```
 
 ### Step 7: Cross-Variant Comparison
 
 ```bash
-python generate_comparison.py --registry Technical/VARIANT_REGISTRY.json \
-    --metric SW01 --output Technical/ANU_REPLICATOR/data/final-data/nsw_variant_comparison.csv
+python "$ANU_FRAMEWORK/skills/anu-variant/scripts/generate_comparison.py" --project-root . --registry Technical/VARIANT_REGISTRY.json \
+    --metric SW01 --output Technical/ANU_REPLICATOR/data/final-data/SW01_variant_comparison.csv
 ```
 
 ### Step 8: Download Vintage Data (Optional)
 
 ```bash
-python vintage_downloader.py --series GDP CPIAUCSL --vintage 2024Q4 \
+python "$ANU_FRAMEWORK/skills/anu-variant/scripts/vintage_downloader.py" download --series GDP CPIAUCSL --vintage 2024-12-31 \
     --output Technical/data/vintages/
 ```
 
@@ -488,7 +500,7 @@ A variant is accepted — i.e. may be cited, compared, or chosen as baseline —
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0 | 2026-02-26 | Initial release |
-| 1.1 | 2026-03-08 | Fixed legacy paths (Technical/catalogs/ -> Technical/, Technical/ShinyApp/data/ -> ANU_REPLICATOR/data/final-data/) |
+| 1.1 | 2026-03-08 | Moved the registry to the technical root and comparison data into the Replicator final-data directory |
 | 1.2 | 2026-03-15 | Generalized: replaced hardcoded project name with placeholder; labeled variant ID examples as project-specific; genericized file tree |
 | 1.3 | — | (version number not released — skipped) |
 | 1.4 | 2026-04-07 | Version bump for Anu Framework v6.0 compatibility (format unchanged) |

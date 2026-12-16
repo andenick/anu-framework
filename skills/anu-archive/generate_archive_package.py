@@ -20,6 +20,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import tempfile
 import re
 import shutil
 import sys
@@ -63,12 +65,43 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def checked_path(path: Path, root: Path) -> Path:
+    """Reject escapes and links (including Windows directory junctions)."""
+    root = root.absolute()
+    path = path.absolute()
+    if not path.is_relative_to(root):
+        raise ValueError(f"Path outside project: {path}")
+    for part in (path, *path.parents):
+        if part.is_symlink() or (hasattr(part, "is_junction") and part.is_junction()):
+            raise ValueError(f"Linked paths are not archive inputs: {part}")
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"Resolved path outside project: {path}")
+    return path
+
+
+def safe_component(value: str, label: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+        raise ValueError(f"Invalid {label}: use a plain filename component")
+    return value
+
+
+def numeric_version(value: str) -> tuple[int, ...]:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", value):
+        raise ValueError("Version must contain numeric dot-separated components")
+    parts = tuple(int(v) for v in value.split("."))
+    while len(parts) > 1 and parts[-1] == 0:
+        parts = parts[:-1]
+    return parts
+
+
 def copy_tree(src: Path, dst: Path) -> int:
     """Copy a directory tree, skipping noise dirs. Returns file count."""
     count = 0
     if not src.exists():
         return 0
+    checked_path(src, src)
     for item in src.rglob("*"):
+        checked_path(item, src)
         if any(part in EXCLUDE_DIR_NAMES for part in item.parts):
             continue
         if item.is_file():
@@ -84,9 +117,11 @@ def copy_glob(src_dir: Path, patterns: list[str], dst: Path) -> int:
     count = 0
     if not src_dir.exists():
         return 0
+    checked_path(src_dir, src_dir)
     dst.mkdir(parents=True, exist_ok=True)
     for pattern in patterns:
         for item in src_dir.glob(pattern):
+            checked_path(item, src_dir)
             if item.is_file():
                 shutil.copy2(item, dst / item.name)
                 count += 1
@@ -94,6 +129,7 @@ def copy_glob(src_dir: Path, patterns: list[str], dst: Path) -> int:
 
 
 def copy_file(src: Path, dst: Path) -> bool:
+    checked_path(src, src.parent)
     if src.exists() and src.is_file():
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
@@ -111,15 +147,40 @@ def categorize(rel_path: Path) -> str:
 
 
 def build_archive(project: Path, version: str) -> tuple[Path, dict]:
-    registry_path = project / "Technical" / "series_registry.json"
+    project = Path(project).absolute()
+    checked_path(project, project)
+    registry_path = checked_path(project / "Technical" / "series_registry.json", project)
     with open(registry_path, encoding="utf-8") as f:
         registry = json.load(f)
-    project_name = registry.get("project", "Project")
+    project_name = safe_component(registry.get("project", "Project"), "project name")
+    numeric_version(version)
     cfg = registry.get("drive_config", {})
 
     archive_dir = project / "Outputs" / f"{project_name}_Archive_v{version}"
-    if archive_dir.exists():
-        shutil.rmtree(archive_dir)
+    checked_path(archive_dir, project)
+    if archive_dir.exists() or archive_dir.with_suffix(archive_dir.suffix + ".zip").exists():
+        raise FileExistsError("Archive folder or ZIP already exists; choose a new version")
+    kb_src = checked_path(project / KB_ROOT_REL, project)
+    if archive_dir.resolve().is_relative_to(kb_src.resolve()):
+        raise ValueError("The knowledge base cannot contain the destination")
+
+    # Inspect selected inputs only. An unrelated previous output must not
+    # determine whether the next archive can be created.
+    prefix = f"{project_name}_Drive_v"
+    drive_dirs = [p for p in (project / "Outputs").glob(prefix + "*")
+                  if p.is_dir() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p.name[len(prefix):])]
+    drive_dirs.sort(key=lambda p: (numeric_version(p.name[len(prefix):]), p.name))
+    sources = [project / "Technical" / "reference-replicator", kb_src,
+               project / "Technical" / "docs" / "series",
+               project / "Technical" / "docs" / "figures",
+               project / "Technical" / "Reviews"]
+    if drive_dirs:
+        sources.append(drive_dirs[-1])
+    for source in sources:
+        checked_path(source, project)
+        if source.exists():
+            for item in source.rglob("*"):
+                checked_path(item, project)
     archive_dir.mkdir(parents=True)
 
     print(f"Anu Archive — generating {project_name} Archive v{version}")
@@ -131,15 +192,21 @@ def build_archive(project: Path, version: str) -> tuple[Path, dict]:
     print(f"  code/        {n_code} files")
 
     # data/ — mirror of the latest Drive package
-    drive_dirs = sorted((project / "Outputs").glob(f"{project_name}_Drive_v*"),
-                        key=lambda p: p.name)
     n_data = 0
     if drive_dirs:
         latest_drive = drive_dirs[-1]
         master_dst = archive_dir / "data" / "master"
         master_dst.mkdir(parents=True, exist_ok=True)
+        drive_version = latest_drive.name[len(prefix):]
+        allowed = {
+            f"{project_name}_All_Series_v{drive_version}.xlsx",
+            f"{project_name}_All_Series_v{drive_version}.csv",
+            f"{project_name}_Codebook_v{drive_version}.csv",
+            f"{project_name}_Methodology_v{drive_version}.pdf",
+            "README.md", "README_codebook_columns.md",
+        }
         for item in latest_drive.iterdir():
-            if item.is_file():
+            if item.name in allowed and item.is_file():
                 shutil.copy2(item, master_dst / item.name)
                 n_data += 1
         series_src = latest_drive / "Series"
@@ -270,7 +337,7 @@ def _write_manifest(archive_dir: Path, project: Path, registry: dict, version: s
     for item in sorted(archive_dir.rglob("*")):
         if not item.is_file():
             continue
-        if item.name in ("MANIFEST.json", "CHECKSUMS.txt"):
+        if item.parent == archive_dir and item.name in ("MANIFEST.json", "CHECKSUMS.txt"):
             continue
         rel = item.relative_to(archive_dir)
         size = item.stat().st_size
@@ -324,6 +391,12 @@ def validate_archive(archive_dir: Path) -> tuple[list[str], list[str]]:
     failures: list[str] = []
     warnings: list[str] = []
 
+    try:
+        checked_path(archive_dir, archive_dir)
+        for item in archive_dir.rglob("*"):
+            checked_path(item, archive_dir)
+    except ValueError as exc:
+        return [f"A03: {exc}"], warnings
     manifest_path = archive_dir / "MANIFEST.json"
     checksums_path = archive_dir / "CHECKSUMS.txt"
     readme_path = archive_dir / "README.md"
@@ -336,21 +409,37 @@ def validate_archive(archive_dir: Path) -> tuple[list[str], list[str]]:
     if failures:
         return failures, warnings
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest_paths = {e["path"]: e for e in manifest["files"]}
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = manifest["files"]
+        manifest_paths = {e["path"]: e for e in entries}
+        if len(entries) != len(manifest_paths):
+            return ["A04: duplicate manifest paths"], warnings
+        expected = sorted(f"{e['sha256']}  {e['path']}" for e in entries)
+        observed = checksums_path.read_text(encoding="utf-8").splitlines()
+        if sorted(observed) != expected:
+            failures.append("A04: CHECKSUMS.txt disagrees with the manifest")
+    except (OSError, ValueError, KeyError, TypeError):
+        return ["A04: unreadable or invalid archive integrity records"], warnings
 
     # A02 — every file on disk is in the manifest
     on_disk = set()
     for item in archive_dir.rglob("*"):
-        if item.is_file() and item.name not in ("MANIFEST.json", "CHECKSUMS.txt"):
+        if item.is_file() and not (item.parent == archive_dir and item.name in ("MANIFEST.json", "CHECKSUMS.txt")):
             on_disk.add(str(item.relative_to(archive_dir)).replace("\\", "/"))
     for p in sorted(on_disk - set(manifest_paths)):
         failures.append(f"A02: file on disk not in manifest: {p}")
 
     # A03 + A04 — manifest entries resolve, hashes match
     for p, entry in manifest_paths.items():
-        fpath = archive_dir / p
-        if not fpath.exists():
+        try:
+            if "\\" in p or Path(p).is_absolute() or ":" in p or ".." in Path(p).parts:
+                raise ValueError("Unsafe manifest path")
+            fpath = checked_path(archive_dir / p, archive_dir)
+        except ValueError:
+            failures.append(f"A03: unsafe manifest path: {p}")
+            continue
+        if not fpath.is_file():
             failures.append(f"A03: manifest entry has no file: {p}")
             continue
         if sha256_file(fpath) != entry["sha256"]:
@@ -383,12 +472,19 @@ def validate_archive(archive_dir: Path) -> tuple[list[str], list[str]]:
 
     # A09/A10 — secrets + absolute paths
     for p in sorted(manifest_paths):
-        fpath = archive_dir / p
+        try:
+            if "\\" in p or Path(p).is_absolute() or ":" in p or ".." in Path(p).parts:
+                raise ValueError("Unsafe manifest path")
+            fpath = checked_path(archive_dir / p, archive_dir)
+        except ValueError:
+            failures.append(f"A03: unsafe manifest path: {p}")
+            continue
         if fpath.suffix.lower() not in TEXT_SUFFIXES:
             continue
         try:
-            text = fpath.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+            text = fpath.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            failures.append(f"A09: unable to inspect text: {p}")
             continue
         for pat in SECRET_PATTERNS:
             if pat.search(text):
@@ -419,6 +515,36 @@ def validate_archive(archive_dir: Path) -> tuple[list[str], list[str]]:
     return failures, warnings
 
 
+def package_verified(archive_dir: Path, manifest: dict) -> Path:
+    """Expose the completed ZIP only after reading every member back."""
+    final = archive_dir.with_name(archive_dir.name + ".zip")
+    expected = {e["path"]: e["sha256"] for e in manifest["files"]}
+    for name in ("MANIFEST.json", "CHECKSUMS.txt"):
+        expected[name] = sha256_file(archive_dir / name)
+    with tempfile.NamedTemporaryFile(dir=archive_dir.parent, suffix=".partial", delete=False) as handle:
+        partial = Path(handle.name)
+    try:
+        with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as zf:
+            for name in sorted(expected):
+                src = checked_path(archive_dir / name, archive_dir)
+                zf.write(src, f"{archive_dir.name}/{name}")
+        with zipfile.ZipFile(partial) as zf:
+            if len(zf.infolist()) != len(expected):
+                raise ValueError("Unexpected ZIP member count")
+            for name, checksum in expected.items():
+                h = hashlib.sha256()
+                with zf.open(f"{archive_dir.name}/{name}") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        h.update(block)
+                if h.hexdigest() != checksum:
+                    raise ValueError(f"ZIP contents changed during packaging: {name}")
+        # Only create a new destination. Never replace an existing archive.
+        os.link(partial, final)
+        return final
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate an Anu Archive comprehensive replication package")
     parser.add_argument("project_root", help="Path to the project root")
@@ -431,8 +557,13 @@ def main() -> int:
     global KB_ROOT_REL
     KB_ROOT_REL = Path(args.kb_root)
 
-    project = Path(args.project_root).resolve()
-    registry_path = project / "Technical" / "series_registry.json"
+    project = Path(args.project_root).absolute()
+    try:
+        registry_path = checked_path(project / "Technical" / "series_registry.json", project)
+        checked_path(project / KB_ROOT_REL, project)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if not registry_path.exists():
         print(f"ERROR: registry not found at {registry_path}", file=sys.stderr)
         return 2
@@ -441,7 +572,11 @@ def main() -> int:
         registry = json.load(f)
     version = args.version or registry.get("drive_config", {}).get("drive_version", "1.0")
 
-    archive_dir, manifest = build_archive(project, version)
+    try:
+        archive_dir, manifest = build_archive(project, version)
+    except (ValueError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     print()
     print(f"  MANIFEST: {manifest['file_count']} files, "
@@ -461,14 +596,12 @@ def main() -> int:
         print(f"  ... and {len(failures) - 15} more failures")
     print(f"  Summary: {len(failures)} failures, {len(warnings)} warnings")
 
-    if not args.no_zip:
-        zip_path = archive_dir.parent / f"{archive_dir.name}.zip"
-        if zip_path.exists():
-            zip_path.unlink()
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for item in sorted(archive_dir.rglob("*")):
-                if item.is_file():
-                    zf.write(item, item.relative_to(archive_dir.parent))
+    if not args.no_zip and not failures:
+        try:
+            zip_path = package_verified(archive_dir, manifest)
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+            print(f"ERROR: ZIP packaging failed: {exc}", file=sys.stderr)
+            return 2
         print(f"  packaged: {zip_path.name} "
               f"({zip_path.stat().st_size / 1024 / 1024:.1f} MB)")
 

@@ -21,11 +21,17 @@ def generate_review_report(
     overall_score: float,
     certification_level: str,
     gaps: List[str],
-    action_items: List[tuple]
+    action_items: List[tuple],
+    d13: Optional[Dict[str, Any]] = None,
+    d14: Optional[Dict[str, Any]] = None,
+    blockers: Optional[List[str]] = None,
+    unverified: Optional[List[str]] = None,
+    external_distribution: Optional[str] = None,
+    reasons: Optional[List[str]] = None,
 ) -> str:
     """
     Generate a complete Anu Review report in markdown format.
-    
+
     Args:
         chapter_num: Chapter number
         chapter_title: Chapter title
@@ -35,17 +41,19 @@ def generate_review_report(
         certification_level: Certification level
         gaps: List of identified gaps
         action_items: List of (priority, action) tuples
-        
+        d13, d14, blockers, unverified, external_distribution, reasons:
+            optional gate results from run_review (v5.2); when given they are reported.
+
     Returns:
         Formatted markdown report string
     """
-    
+
     report_lines = []
-    
+
     # Header
     report_lines.append(f"# Anu Review Report: Chapter {chapter_num}")
     report_lines.append(f"\n**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    report_lines.append(f"\n**Tool:** Anu Review v1.0")
+    report_lines.append(f"\n**Tool:** Anu Review v5.2 certifier contract (report generator)")
     report_lines.append("")
     
     # Quick Reference
@@ -56,39 +64,68 @@ def generate_review_report(
     report_lines.append(f"| Title | {chapter_title or 'N/A'} |")
     report_lines.append(f"| Series Count | {len(series_ids)} |")
     report_lines.append(f"| Series Range | {series_ids[0] if series_ids else 'N/A'} - {series_ids[-1] if series_ids else 'N/A'} |")
-    report_lines.append(f"| Integration Score | **{overall_score:.0%}** |")
+    n_unverified = len(unverified or [d for d in dimensions.values() if getattr(d, "score", 0) is None])
+    score_label = f"{overall_score:.0%}" + (" (provisional)" if n_unverified else "")
+    report_lines.append(f"| Integration Score | **{score_label}** |")
     report_lines.append(f"| Status | **{certification_level}** |")
+    if external_distribution:
+        report_lines.append(f"| External distribution | **{external_distribution}** |")
     report_lines.append("")
-    
-    # Score interpretation
+
+    # Score interpretation (a level is only a statement about the gates and evidence, never "all passed")
     if certification_level == "EXEMPLARY":
-        report_lines.append("> This chapter is a **reference implementation** that exceeds all standards.")
+        report_lines.append("> Integration score >= 95% with D13 PASS, D14 >= 90 and a source-reading receipt.")
     elif certification_level == "COMPLETE":
-        report_lines.append("> This chapter is **fully integrated** and meets all core requirements.")
+        report_lines.append("> Integration score >= 85% with D13 PASS and a source-reading receipt.")
     elif certification_level == "ADEQUATE":
         report_lines.append("> This chapter is **functional** but has documented gaps that should be addressed.")
+    elif certification_level == "UNVERIFIED":
+        report_lines.append("> **UNVERIFIED**: required evidence is missing (source-reading receipt, D13 verdict, or one or more of D1-D12). No certification is implied; the score shown is provisional.")
     else:
         report_lines.append("> This chapter is **incomplete** and requires attention before production use.")
+    for r in reasons or []:
+        report_lines.append(f"> - {r}")
     report_lines.append("")
-    
+
+    if blockers:
+        report_lines.append("### Blockers\n")
+        for b in blockers:
+            report_lines.append(f"- {b}")
+        report_lines.append("")
+
+    if d13 or d14:
+        report_lines.append("---\n")
+        report_lines.append("## Gates\n")
+        if d13:
+            report_lines.append(f"**D13 Data Authenticity: {d13.get('verdict')}** (score {d13.get('score', 0):.0f})\n")
+            for it in d13.get("items", []):
+                report_lines.append(f"- {it['id']} {it['status']}: {it['text']} -- {it['detail']}")
+            report_lines.append("")
+        if d14:
+            sc = d14.get("score")
+            report_lines.append(f"**D14 Outward-Facing Intelligibility: {d14.get('verdict')}** (score {'n/a' if sc is None else format(sc, 'g')})\n")
+
     # Dimension Scores
     report_lines.append("---\n")
     report_lines.append("## Dimension Scores\n")
     report_lines.append("| Dimension | Weight | Score | Status |")
     report_lines.append("|-----------|--------|-------|--------|")
-    
+
     for dim_key, dim in dimensions.items():
+        if dim.score is None:
+            report_lines.append(f"| {dim.name} | {dim.weight:.0%} | UNVERIFIED | ? |")
+            continue
         status = "✓" if dim.score >= 0.85 else ("~" if dim.score >= 0.70 else "✗")
         report_lines.append(f"| {dim.name} | {dim.weight:.0%} | {dim.score:.0%} | {status} |")
-    
+
     report_lines.append("")
-    
+
     # Dimension Details
     report_lines.append("---\n")
     report_lines.append("## Dimension Details\n")
-    
+
     for dim_key, dim in dimensions.items():
-        report_lines.append(f"### {dim.name} ({dim.score:.0%})\n")
+        report_lines.append(f"### {dim.name} ({'UNVERIFIED' if dim.score is None else format(dim.score, '.0%')})\n")
         report_lines.append(f"**Weight:** {dim.weight:.0%}")
         report_lines.append(f"\n**Details:** {dim.details}")
         
@@ -131,7 +168,7 @@ def generate_review_report(
                 report_lines.append(f"- {gap}")
             report_lines.append("")
     else:
-        report_lines.append("No gaps identified. All checks passed.\n")
+        report_lines.append("No gaps identified by the mechanical checks that ran.\n")
     
     # Action Items
     report_lines.append("---\n")
@@ -160,7 +197,7 @@ def generate_review_report(
                 report_lines.append(f"- [ ] {action}")
             report_lines.append("")
     else:
-        report_lines.append("No action items required. Chapter is fully integrated.\n")
+        report_lines.append("No action items.\n")
     
     # Series Inventory
     report_lines.append("---\n")
@@ -187,7 +224,7 @@ def generate_review_report(
     report_lines.append("For details on scoring methodology, see `/anu-review` skill documentation.")
     report_lines.append("")
     report_lines.append("---")
-    report_lines.append("*Generated by Anu Review v1.0 | Part of the Anu Framework*")
+    report_lines.append("*Generated by Anu Review v5.2 certifier contract | Part of the Anu Framework*")
     
     return "\n".join(report_lines)
 
@@ -203,17 +240,18 @@ def generate_checklist(
     lines.append(f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
     
     for dim_key, dim in dimensions.items():
-        passed = dim.score >= 0.70
-        icon = "✓" if passed else "✗"
-        lines.append(f"## {icon} {dim.name} ({dim.score:.0%})\n")
-        
-        # Add specific checklist items based on dimension
-        if dim_key == "dpr":
+        passed = dim.score is not None and dim.score >= 0.70
+        icon = "?" if dim.score is None else ("✓" if passed else "✗")
+        shown = "UNVERIFIED" if dim.score is None else format(dim.score, ".0%")
+        lines.append(f"## {icon} {dim.name} ({shown})\n")
+
+        # Add specific checklist items based on dimension (legacy keys; D-keys fall through)
+        if dim_key in ("dpr", "D5"):
             lines.append("- [ ] All series have DPR files")
             lines.append("- [ ] Quick Reference tables complete")
             lines.append("- [ ] Source quotes included")
             lines.append("- [ ] Transformation chains documented")
-        elif dim_key == "epr":
+        elif dim_key in ("epr", "D6"):
             lines.append("- [ ] Extended series have EPR files")
             lines.append("- [ ] Faithfulness scores calculated")
             lines.append("- [ ] Transition analysis complete")

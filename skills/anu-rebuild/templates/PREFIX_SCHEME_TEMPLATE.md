@@ -10,14 +10,7 @@
 | `D` | **Primary** — Data Series from the book/study being replicated | `D001`, `D042` | Canonical (Anu Framework default) |
 | `AD` | **Additional** — Everything else: series from other studies, derivative analytical series, comparison datasets, theoretical-construct series | `AD1001`, `AD2001` | Canonical (Anu Framework default) |
 
-<!--
-If your project genuinely requires a third prefix, add it here with a one-line
-justification. This should be rare. Example only:
-
-| `CD` | **Cross-sectional** — point-in-time IO matrices that don't fit the D/AD frame | `CD001` | Project-specific; data lacks time dimension |
-
-Delete this comment block if no extensions are needed.
--->
+If the study requires a third prefix, add a row explaining why the two default prefixes are insufficient.
 
 ## Why D/AD and not S/ES?
 

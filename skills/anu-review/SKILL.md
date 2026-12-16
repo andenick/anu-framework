@@ -1,6 +1,6 @@
 ---
 name: anu-review
-version: "5.1"
+version: "5.2"
 description: Systematic audit tool for reviewing data chapter/module quality across the Anu Framework. 12 weighted dimensions (D1–D12, sum 100%) plus 2 gates (D13 Data Authenticity, D14 Outward-Facing Intelligibility, both carrying the mandatory partition-by-validation-class certification rule). Scores chapters, identifies gaps, generates action items.
 when-to-use: User wants to audit data quality, review a chapter for completeness, or run the 14-dimension quality assessment
 search-hints: review audit quality dimensions score completeness assessment data chapter D14 intelligibility validation class certification
@@ -10,7 +10,19 @@ requires: none
 part-of: Anu Framework v12.3
 ---
 
-# Anu Review v5.1: Integration Quality Audit Framework
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+All certification surfaces, including EXEMPLARY, require source-reading receipt, evidenced D1–D12 and D13 PASS. Missing evidence yields UNVERIFIED; author self-check never substitutes for independent cold reading. D10 = 0.35a + 0.55b + 0.10c (100,100,0 gives 90). D14 terminology rules apply to the declared publication channel. Resolve D7/D8 paths through declared layouts. Legacy ungated examples are historical and cannot establish current certification.
+
+# Anu Review v5.2: Integration Quality Audit Framework
 
 A systematic audit tool for reviewing how well data chapters/modules are integrated into a data construction project. Part of the Anu Framework of tools.
 
@@ -124,7 +136,7 @@ The Anu Review evaluates **12 weighted dimensions** (D1–D12, summing to 100%) 
 - [ ] No `"data_quality": "estimated_from_benchmarks"` in series_registry.json
 - [ ] No `"status": "synthetic"` in series_registry.json
 - [ ] Every CSV value traces to an identifiable source (KB extraction, API, published table)
-- [ ] EPRs with faithfulness < 50% are flagged for data acquisition
+- [ ] EPRs with faithfulness < 50% are flagged for data acquisition (v5.2: a flagged EPR fails this item whatever its document completeness; the EPR **Certification** field is one exact value of `CERTIFIED` / `CERTIFIED WITH NOTES` / `NOT CERTIFIED`, a missing or conflicting field is rejected, and `NOT CERTIFIED` is never read as a positive status)
 - [ ] **Validation-class honesty (v5.1)**: no theoretical or extension-only series is parked under `book_period_validated`. Theoretical curves carry `status: theoretical_validated` (`validation_class: theoretical`); post-book-only series carry `status: extension_only_validated` (`validation_class: extension_only`). A mislabel here is a labeling-honesty defect, not a data-fabrication defect, but it still fails D13's honesty bar.
 
 Any synthetic series = automatic INCOMPLETE certification for the project.
@@ -186,6 +198,13 @@ Uses the weights defined in the dimensions table above. When `ANU_LEDGER.json` e
 | **COMPLETE** | ≥85% | Fully integrated, meets all core requirements |
 | **ADEQUATE** | ≥70% | Functional with documented gaps |
 | **INCOMPLETE** | <70% | Requires attention before production use |
+| **UNVERIFIED** (v5.2) | n/a | Not a quality band: required evidence is missing (source-reading receipt, a D13 verdict, or a D1–D12 dimension). No certification is implied and the score is provisional |
+
+A score band is only reachable when the gates allow it: any D13 FAIL (or unresolved blocker such as a malformed data file) forces INCOMPLETE; a missing/UNVERIFIED D13, a missing source-reading receipt, or an unverified D1–D12 dimension yields UNVERIFIED, never COMPLETE or EXEMPLARY; EXEMPLARY additionally needs D14 ≥ 90 (otherwise the cap is COMPLETE); D14 < 90 blocks external distribution and a missing D14 leaves it not approved.
+
+### Runner contract (v5.2)
+
+`scripts/run_review.py` implements the contract above. It computes mechanically what files can show (D3, D4, D5, D6, D7, D9, D12, D10a, D13 items 1–3/5/6, D0 presence) and takes the rest from an **evidence receipt** (`--evidence receipt.json`): D1, D2, D8 execution, D10b, D10c, D11, D13 item 4, D14 and the source-reading receipt. A receipt value can only lower a mechanical score. Missing evidence is UNVERIFIED, not PASS. The earlier presence checks (data-file existence, R-token scans) remain only as weight-0 diagnostics. `scripts/validate_epr.py` reads the EPR status as one exact enum (see D13) and reports faithfulness separately from document completeness. The runner reads and never writes; it cannot tell whether a receipt is honest, so the mandatory source-material reading remains the reviewer's job. The contract tests are in `tests/test_anu_review_contract.py` (run `python -m pytest -q tests`).
 
 ---
 
@@ -323,7 +342,7 @@ For each Tier 1 series in the chapter:
 
 ### D10. Viz Integration & Quality (8%)
 
-**D10a. Data Artifacts (40% of D10)**
+**D10a. Data Artifacts (35% of D10)**
 
 - [ ] Figure CSVs exist in `data/final-data/figures/` for all chapter figures
 - [ ] Chapter CSV exists in `data/final-data/shiny/chapter_NN.csv` (if viz export run)
@@ -334,7 +353,7 @@ For each Tier 1 series in the chapter:
 - [ ] `construction_text` is non-empty for all Tier 1 series in `SUBSOURCE_METADATA.json`
 - [ ] All subsource entries have non-null `period_start`, `period_end`, `source_name`, and `role`
 
-**D10b. Application Quality Checklist (60% of D10)**
+**D10b. Application Quality Checklist (55% of D10)**
 
 - [ ] **Q1: All charts render** — No "Error building chart" messages for any series in the chapter
 - [ ] **Q2: No R console errors** — No `$operator is invalid for atomic vectors` or `missing value where TRUE/FALSE needed` in server logs
@@ -348,7 +367,7 @@ For each Tier 1 series in the chapter:
 - [ ] **Q9: Metadata validation passes** — `validate_metadata_completeness.py` reports 0 errors for this chapter's series
 - [ ] **Q10: Startup validation** — `validate_app_data()` reports 0 errors related to this chapter's data
 
-**D10c. Chart-Readiness Validation (bonus, adds up to 10% to D10)**
+**D10c. Chart-Readiness Validation (10% of D10; not a bonus)**
 
 - [ ] Every empirical figure has a data resolution path (column map, chopped CSV, or figure_variables match)
 - [ ] `figure_variables` in FIGURE_SERIES_LINKAGE.json match actual `series_name` values in chapter CSVs
@@ -357,7 +376,7 @@ For each Tier 1 series in the chapter:
 - [ ] Year-range filtering does not clip data when metadata range predates available data
 - [ ] `isTRUE()`/`!is.na()` guards present on all `if()` conditions using values from JSON metadata
 
-**Scoring**: `(D10a score × 0.35 + D10b score × 0.55 + D10c score × 0.10)` where each sub-score = `(items passed / items total) × 100`
+**Scoring (one formula, v5.2)**: `D10 = 0.35 × D10a + 0.55 × D10b + 0.10 × D10c`, where each sub-score = `(applicable items passed / applicable items) × 100`. There is **no bonus term**: D10c is a weighted component, so D10 is at most 100 and an all-pass D10a/D10b with a failing D10c scores 90, not 100. Record which items were not applicable and why. D10 then enters the Integration Score at its 8% weight like any other dimension. Every certificate states the three sub-scores it used.
 
 ### D11. Test Coverage (7%)
 
@@ -527,7 +546,7 @@ Action Items:
 | **Anu Replicator** | D8 |
 | **Anu Extenbook** | D9 |
 | **Anu Visualize** | D10 |
-| **Anu Build** | Pipeline stage tracking; gates Stage 8 distribution on the review score |
+| **Anu Build** | Tracks build progress and checks review results before Stage 8 distribution |
 | **Anu Ledger** | Supplies the `coverage` percentages D12 scores from |
 | **Anu Docs** | Per-series documentation quality (a D12 sub-component) |
 
@@ -561,7 +580,7 @@ A review pass is complete, and its verdict binding, when all of the following ho
 |------|-----------|
 | Source material read | The chapter's KB extractions have been read, and data values hand-checked against the author's published figures, **before** any dimension is scored |
 | All dimensions scored | D1–D12 each carry a score and a recorded gap list; any dimension reported N/A is justified (e.g. a series with no extension scores full marks on D6) |
-| Certification assigned | Integration Score mapped to EXEMPLARY (≥95) / COMPLETE (≥85) / ADEQUATE (≥70) / INCOMPLETE (<70) |
+| Certification assigned | Integration Score mapped to EXEMPLARY (≥95) / COMPLETE (≥85) / ADEQUATE (≥70) / INCOMPLETE (<70). COMPLETE and EXEMPLARY additionally require D13 PASS, a source-reading receipt and every D1–D12 dimension evidenced; otherwise the level is UNVERIFIED (v5.2) |
 | D13 Data Authenticity | No synthetic, placeholder, approximated or frozen data. Any synthetic series forces INCOMPLETE certification regardless of the weighted score |
 | D14 Outward-Facing Intelligibility | Score ≥ 90. Below 90 blocks external distribution until remediated; it does not change the Integration Score |
 | Certification language | Every project-level assurance headline is partitioned by `validation_class`; no blanket "N validated" / "N PASS" count appears in the report, in `PIPELINE_STATE.certification`, or on any external surface |
@@ -606,8 +625,9 @@ Not applicable. `anu-review` reads a project's own artifacts and writes markdown
 - **v3.7** (March 2026) - Minor refinements
 - **v4.0** (April 2026) - Added D0 v6.0 gate check: validation phase completeness (V01-V08), decision log presence (`<DECISION-ID>`), assumptions documentation (ASM-D/M/R), provenance index quality (by_source/by_api/by_series), manual adjustment manifest verification
 - **v4.1** (May 2026) - Formalized **D14 Outward-Facing Intelligibility** as a gate (introduced ad-hoc in the reference implementation's Session 28-30 reviews): audits externally-distributed artifacts for undefined internal jargon across the three distribution channels (anu-publish, anu-drive, anu-archive). Clarified that D1–D12 are the weighted dimensions (sum 100%) and D13/D14 are gates scored separately. Refreshed skill cross-references to Anu Framework v10.0.
-- **v5.0** (May 2026) - Aligned to the v12.0 common template: explicit Stage Position (Floating), machine-listed Inputs/Outputs, Acceptance Gates and Anti-Patterns sections.
+- **v5.0** (May 2026) - Aligned to the v12.0 common template: explicit Stage Position (Floating), machine-listed input and output, Acceptance Gates and Anti-Patterns sections.
 - **v5.1** (2026-09-05) - **Certification-language rule**: D13 and D14 now require every project-level assurance headline to **partition series by `validation_class`** (book_verified / pipeline_consistent / theoretical / extension_only / study_replication) rather than emit a blanket "N PASS / N validated". Added the D13 validation-class-honesty checklist item (no theoretical or extension-only series parked under `book_period_validated`), the matching D14 external-surface item, a certification-language acceptance gate, and two anti-patterns. Added an explicit Documentation Cascade Writes section and extended the integration table with Anu Build, Anu Ledger and Anu Docs. Pairs with the `anu-ingestion` statuses `theoretical_validated` / `extension_only_validated` and the optional `validation_class` field. Per-skill version numbers removed from the Purpose block — the version matrix is their source of truth. `part-of` raised to Anu Framework v12.3.
+- **v5.2** (2026-10-09) — Certifier repair. **(1) D10 has ONE formula**: `D10 = 0.35·D10a + 0.55·D10b + 0.10·D10c`, no bonus (formula A). *Superseded wording, retained for the record:* earlier text headed the sub-scores "D10a (40% of D10)", "D10b (60% of D10)" and "D10c (bonus, adds up to 10% to D10)" while the displayed formula said 35/55/10; the headings were wrong and are withdrawn (that formula B can change a band: with D10a = D10b = 100 and D10c = 0 it gave 100 against formula A's 90). **(2) Runner brought to the contract**: `run_review.py` scores D1–D12 with the weights above, applies D13/D14 as gates, reports D0, requires a source-reading receipt for any COMPLETE/EXEMPLARY, and returns the non-band level UNVERIFIED when evidence is missing; the earlier presence checks are demoted to weight-0 diagnostics (before the repair they scored 100% / EXEMPLARY on invalid inputs with no gate). `generate_report.py` no longer describes an ungated result as a reference implementation. **(3) EPR parsing**: `validate_epr.py` reads one exact status enum from a labelled field (`NOT CERTIFIED` can no longer parse as `CERTIFIED`), rejects a missing or conflicting status, and flags faithfulness < 50% separately from completeness. Contract tests added under `tests/`. Not changed: `validate_dpr.py` remains a section-token validator. `part-of` unchanged (Anu Framework v12.3).
 
 ---
 

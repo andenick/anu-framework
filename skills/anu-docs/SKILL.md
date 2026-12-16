@@ -10,6 +10,18 @@ requires: anu-research, anu-ingestion
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Resolve code links from actual registry script paths and declared project layout. DPR download is conditional on rights and scrubbing; prefer Explainer-only public copy. Structured inputs include research JSON plus registry/decomposition. KB presence alone cannot assign high confidence or verified quote status; original text and an independent verifier are required.
+
 # Anu Docs v3.0
 
 Per-series documentation lifecycle: generation, scoring, enrichment, and validation. Bridges the gap between machine-readable artifacts (registry, CSVs, extenbooks) and a scholar's understanding of what was built, why, and how. Since v3.0 it also owns the **Anu Explainer** — the web-facing per-series entry rendered on data-site series pages.
@@ -232,7 +244,7 @@ The Explainer is the **web-facing** per-series artifact — what a site visitor 
 
 ## From the book                                    [CONDITIONAL: if kb_quote exists]
 > {Verified direct quote.}
-> -- {Author} ({Year}), {exact location} <!-- kb: ch##, section anchor -->
+> -- {Author} ({Year}), {exact location} {KB anchor as specified in rule 4}
 ```
 
 ### Web-Format Rules (hard requirements)
@@ -240,7 +252,7 @@ The Explainer is the **web-facing** per-series artifact — what a site visitor 
 1. **No file paths of any kind** — no workspace paths, no relative repo paths; sources are named institutionally (gate: DOC03 + anu-publish P10/P11)
 2. **No tables wider than 2 columns** — narrow panels make wide markdown tables unreadable; use definition lists for sources
 3. **No internal links** — the explainer renders standalone inside a site template
-4. **Every quote carries a KB anchor** — an HTML comment `<!-- kb: ch##, ... -->` verifiable against `knowledge_base/` (gate: DOC12)
+4. **Every quote carries a KB anchor** — append an HTML comment containing `kb: ch##, section anchor` after the attribution. Supply the chapter and section that locate the quote in `knowledge_base/` (gate DOC12).
 5. **Sourced from the research JSON only** — fixing explainer content means fixing `{SID}_research.json` and regenerating, identical to the doc contract
 
 ### Generation Contract
@@ -431,7 +443,7 @@ Project Doc Score = mean(all series scores)
 | No duplicate docs | DOC09 | No two docs describe the same series ID | FAIL |
 | Index completeness | DOC10 | Master index lists every generated doc | WARN |
 | Explainer coverage | DOC11 | Every `publish: true` series has `docs/explainers/{SID}_EXPLAINER.md` | FAIL (at publication) |
-| Quote anchors verifiable | DOC12 | Every "From the book" quote (doc + explainer) carries a `<!-- kb: ch##, ... -->` anchor AND the quoted text is findable in the referenced KB chapter file | FAIL |
+| Quote anchors verifiable | DOC12 | Every "From the book" quote (doc + explainer) carries the HTML comment specified in web-format rule 4 AND the quoted text is findable in the referenced KB chapter file | FAIL |
 
 ---
 
@@ -495,7 +507,7 @@ Stage 5: Replicator -> Stage 6: Chopped/Extenbook
 
 ## Data Repository Integration
 
-For per-series docs sourcing from the data repository, the Adequate-tier doc must cite the `data_source_id` and `canonical_path` from the project's `inputs/data-repository/[SOURCE]/PROVENANCE.md`. Enriched tier additionally cites the upstream paper/URL from the data repository's per-source README.
+For per-series docs sourcing from the data repository, the Adequate-tier doc must cite the `data_source_id` and `canonical_path` from the project's `Inputs/data-repository/[SOURCE]/PROVENANCE.md`. Enriched tier additionally cites the upstream paper/URL from the data repository's per-source README.
 
 ## Version History
 

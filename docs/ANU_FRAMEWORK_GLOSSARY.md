@@ -37,7 +37,7 @@ Every term used across the Anu Framework — agent skills, internal artifacts, o
 
 ### Anu Replicator
 **Definition:** A versioned, self-contained Python replication package with four phases (L## / P## / V## / M##) reproducible without agent intervention via a single `replicate.py` orchestrator.
-**Example:** `<project>/Technical/replicator/` reproduces all 40+ of that project's series end-to-end.
+**Example:** `<project>/Technical/ANU_REPLICATOR/` reproduces all 40+ of that project's series end-to-end.
 **Related:** [[Anu Architecture]] [[L## Loading]] [[P## Processing]]
 
 ### Pipeline Stage
@@ -281,7 +281,7 @@ Every term used across the Anu Framework — agent skills, internal artifacts, o
 
 ### Replicator Package
 **Definition:** The self-contained Anu Replicator deliverable — `loading/`, `processing/`, `validation/`, `data/`, `lib/`, `replicate.py`, `requirements.txt`, README — that reproduces all series from public APIs with no agent assistance.
-**Example:** `<project>/Technical/replicator/` is a reference project's registry.
+**Example:** `<project>/Technical/series_registry.json` is a reference project's registry.
 **Related:** [[Anu Replicator]] [[L## Loading]] [[P## Processing]]
 
 ---

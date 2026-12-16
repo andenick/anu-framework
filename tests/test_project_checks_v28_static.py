@@ -274,7 +274,7 @@ def test_P45_red_archived_project_root(tmp_path, monkeypatch):
     proj = _project(tmp_path, "p45_red")
     _write(proj / "L02_y.py",
            "import pandas as pd\n"
-           'df = pd.read_csv("<workspace>/legacy-atlas/data/x.csv")\n')
+           'df = pd.read_csv("workspace/legacy-atlas/data/x.csv")\n')
     r = _run_one("P45", proj)
     assert r["ok"] is False and r["severity"] == "FAIL", r
     assert any("archived root legacy-atlas" in it for it in r["items"]), r["items"]
@@ -286,7 +286,7 @@ def test_P45_archived_roots_is_empty_by_default(tmp_path):
     proj = _project(tmp_path, "p45_default")
     _write(proj / "L02_y.py",
            "import pandas as pd\n"
-           'df = pd.read_csv("<workspace>/legacy-atlas/data/x.csv")\n')
+           'df = pd.read_csv("workspace/legacy-atlas/data/x.csv")\n')
     r = _run_one("P45", proj)
     assert not any("archived root" in it for it in r["items"]), r["items"]
 
@@ -319,7 +319,7 @@ def test_P45_archived_root_in_docstring_still_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(M, "ARCHIVED_ROOTS", ("legacy-atlas",))
     proj = _project(tmp_path, "p45_doc")
     _write(proj / "L02_y.py",
-           '"""Loader.\n\nReads source data from <workspace>/legacy-atlas/inputs/a.xlsx\n"""\n'
+           '"""Loader.\n\nReads source data from workspace/legacy-atlas/data/a.xlsx\n"""\n'
            "x = 1\n")
     r = _run_one("P45", proj)
     assert r["ok"] is False and r["severity"] == "FAIL", r

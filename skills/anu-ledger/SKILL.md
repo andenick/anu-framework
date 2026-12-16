@@ -10,6 +10,18 @@ requires: anu-ingestion
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+The current schema uses artifacts and generated_at, not series_inventory. Ingestion is Stage 3, replication Stage 5, output Stage 6. Resolve script paths from registry/layout. Health denominators exclude explicitly nonapplicable artifacts and retired entries; disclose numerator and denominator, never count missing required artifacts as N/A. EPR applicability follows canonical status including No-Extension records. Orientation actions are advisory until ownership/authorization is established.
+
 # Anu Ledger v3.0
 
 A living, auto-generated project manifest that tells agents exactly what exists, what is missing, and what needs attention. The Ledger is *not* prose documentation — it is a structured JSON file produced by a generator script that scans the project filesystem.
@@ -396,7 +408,7 @@ The Ledger writes no `STEP_LOG.jsonl` or `NARRATIVE.md` entries of its own: it i
 
 ## Data Repository Integration
 
-**Not applicable.** The Ledger inventories artifacts the project itself produces — research JSONs, decompositions, DPRs/EPRs, L/P/V/M/E scripts, reference values, chopped CSVs, extenbooks, figure CSVs, and the project-level records listed above. It does not read, validate, or record `inputs/data-repository/` checkouts. Data-repository provenance is recorded by `anu-ingestion` at load time (in the DPR) and audited by `anu-doctor`'s project-mode compliance check.
+**Not applicable.** The Ledger inventories artifacts the project itself produces — research JSONs, decompositions, DPRs/EPRs, L/P/V/M/E scripts, reference values, chopped CSVs, extenbooks, figure CSVs, and the project-level records listed above. It does not read, validate, or record `Inputs/data-repository/` checkouts. Data-repository provenance is recorded by `anu-ingestion` at load time (in the DPR) and audited by `anu-doctor`'s project-mode compliance check.
 
 ---
 

@@ -10,6 +10,18 @@ requires: anu-ingestion
 part-of: Anu Framework v12.3
 ---
 
+### Execution and evidence requirements
+
+This edition is Anu Framework 12.3. Resolve versions from docs/SKILL_VERSION_MATRIX.md and docs/ANU_FRAMEWORK_OVERVIEW.md, and implementation from the shipped schema and executables. Historical version entries describe their original releases.
+
+Retain actual model identity, non-authorship, original-source reading, rendered-page review and exact-byte evidence. Missing independent evidence remains UNVERIFIED; repeated author checks do not establish independence. No score alone establishes certification. STEP_LOG changes use anu-build/lib/cascade.py::append_step_log; never bypass its lock or pre-hash check.
+
+Inputs are read-only originals. Missing values, unavailable sources and unsupported layouts stay explicit. Never synthesize observations or substitute proxies silently. Units, source/version hashes, transformations and per-subseries labels must trace through the registry to every output. Preserve failed attempts and prior artifacts. Changes to validated bytes require renewed evidence.
+
+Local preparation does not authorize email, upload, push, deploy or external deposit. Explicit owner instruction is required for each outbound scope. Record preparation separately from dispatch. Public exports require a reviewed inventory and applicable rights, exclude unpublished series and arms, and distinguish code licensing from data/source rights.
+
+Use canonical compact L01_<SID>.py/P02_<SID>.py/V03_<SID>.py paths; derived_no_l01 is an explicit registry exemption, not an implicit skipped loader. Template selection must follow the actual generator and reject unsupported shapes. TODO stubs are not construction completion. Syntax compilation does not mean import: imports may execute top-level code. Preserve existing targets unless replacement is explicitly authorized and backed up. Do not introduce declared_only outside the accepted status enum.
+
 # Anu Scaffold v2.1
 
 **Stage 5 — REPLICATION (sub-skill)**
@@ -185,7 +197,7 @@ When scaffolding an L## loader template for a data-repository source (content_ty
 ## Version History
 
 - **v1.0** (May 2026) — Initial release. Three templates (direct_column, derived, matrix_summary), auto-template selection from registry, batch `--cohort` mode, ships `generate.py`.
-- **v2.0** (May 2026) — Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 5 — REPLICATION sub-skill), machine-listed Inputs/Outputs tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage references to v12.0 scheme. All substantive content preserved.
+- **v2.0** (May 2026) — Rewritten to Anu Framework v12.0 common template. Added Stage Position (Stage 5 — REPLICATION sub-skill), machine-listed input and output tables, Acceptance Gates, Documentation Cascade Writes (STEP_LOG + NARRATIVE + LEDGER), Anti-Patterns table. Renumbered pipeline stage references to v12.0 scheme. All substantive content preserved.
 - **v2.1** (May 2026) — Added canonical output locations section with standard relative path resolution pattern. Documented shared loader convention (`shared_{study}_loader.py`). Cross-references anu-build canonical directory layout.
 
 ---
