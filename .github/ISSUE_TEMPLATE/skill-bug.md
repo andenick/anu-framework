@@ -12,7 +12,7 @@ labels: bug
 
 **What you expected**:
 
-**Output of `python tools/check_framework.py`** (if relevant):
+**Output of `python plugins/anu-framework/tools/check_framework.py`** (if relevant):
 
 ```
 ```

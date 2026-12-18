@@ -1,0 +1,14 @@
+{
+  "description": "Part of the Arcanum suite: anu-framework.",
+  "name": "anu-framework",
+  "owner": {
+    "name": "Arcanum suite maintainers"
+  },
+  "plugins": [
+    {
+      "description": "Anu Framework: agent skills for reproducible data construction, from research and ingestion through extension, review, replication packages and publication.",
+      "name": "anu-framework",
+      "source": "./plugins/anu-framework"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Open a GitHub issue. Include:
 - Which skill is affected (`anu-X`)
 - What you expected vs what happened
 - Repro steps
-- Output of `python tools/check_framework.py` if relevant
+- Output of `python plugins/anu-framework/tools/check_framework.py` if relevant
 
 ## Proposing changes
 
@@ -23,7 +23,7 @@ Open a GitHub issue. Include:
 3. Update `docs/SKILL_VERSION_MATRIX.md` and `docs/ANU_FRAMEWORK_OVERVIEW.md`
    if the version changed.
 4. Update `docs/ANU_FRAMEWORK_CHANGELOG.md` for any framework-level effect.
-5. Run `python tools/check_framework.py` — must be CLEAN.
+5. Run `python plugins/anu-framework/tools/check_framework.py` — must be CLEAN.
 6. Open the PR.
 
 ### Adding a new skill
@@ -50,7 +50,7 @@ Open a GitHub issue. Include:
 ```bash
 git clone https://github.com/andenick/anu-framework
 cd anu-framework
-python tools/check_framework.py
+python plugins/anu-framework/tools/check_framework.py
 ```
 
 No Python dependencies required for the check — it's stdlib-only.
@@ -69,7 +69,7 @@ No Python dependencies required for the check — it's stdlib-only.
 
 Every PR runs:
 
-- `python tools/check_framework.py` — framework consistency (must be CLEAN)
+- `python plugins/anu-framework/tools/check_framework.py` — framework consistency (must be CLEAN)
 - `python tools/audit_publish.py --strict` — no internal-reference leaks
 
 PRs that fail CI cannot merge. Don't bypass; fix the underlying issue.

@@ -5,7 +5,7 @@ type: software
 authors:
   - name: "Anu Framework contributors"
 repository-code: "https://github.com/andenick/anu-framework"
-version: "12.3.0"
+version: "12.4.0"
 license: MIT
 abstract: >-
   Anu organizes empirical research from the first source through replication

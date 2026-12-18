@@ -14,10 +14,10 @@ jobs:
         with:
           python-version: "3.11"
       - name: Prove the generated skill graph matches the SKILL.md frontmatter
-        run: python tools/generate_skill_graph.py --check
+        run: python plugins/anu-framework/tools/generate_skill_graph.py --check
       - name: Run anu-doctor (framework self-audit)
-        run: python tools/check_framework.py
+        run: python plugins/anu-framework/tools/check_framework.py
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Run the checkers' own self-tests (one expected-red case per check)
-        run: python -m pytest -q tests
+        run: python -m pytest -q plugins/anu-framework/tests

@@ -18,4 +18,4 @@ jobs:
         with:
           generate_release_notes: true
           # Root CHANGELOG.md is a pointer; the real changelog lives in docs/.
-          body_path: docs/ANU_FRAMEWORK_CHANGELOG.md
+          body_path: plugins/anu-framework/docs/ANU_FRAMEWORK_CHANGELOG.md
