@@ -27,3 +27,4 @@ tools/_check_framework_shim.py
 # OS
 .DS_Store
 Thumbs.db
+_tmpdata/

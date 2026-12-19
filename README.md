@@ -135,6 +135,12 @@ python -m pip install -r requirements.txt
 Lower bounds only — nothing is pinned. See `requirements.txt` for which script
 needs which package.
 
+Then check the setup: `python scripts/check_setup.py` prints `OK <name>` or
+`MISSING <name>: <how to fix>` for each variable in `.env.example` and exits 1 if a
+required one is missing (none is required; the checkers run without any setting).
+Paths are resolved in one module, `paths.py`: command-line option, environment
+variable, `.env`, `portable_paths.toml`, then a default inside the repository.
+
 ---
 
 ## API keys — bring your own

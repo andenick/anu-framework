@@ -1,0 +1,9 @@
+# Recorded exemptions (Portable Paths Standard). Narrow path and pattern.
+
+[[allow]]
+path = "README.md"
+pattern = "Sha[i]kh & Tona[k]"
+class = "private-name"
+reason = "Scholarly citation of the published 1994 replication that the framework was built on; public reference"
+owner = "repository-maintainer"
+review_by = 2027-06-30
